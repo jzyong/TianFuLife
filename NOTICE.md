@@ -1,5 +1,13 @@
 # 天府人间 0.8.0 · 数据和素材说明
 
+## 志学巷和乐学巷过街设施
+
+参考[成都交警护学报道](https://www.ctdsb.net/c1716_202502/2377497.html)、[成都无障碍环境走访](https://finance.sina.com.cn/tech/roll/2024-01-30/doc-inafhxvi6863943.shtml)及[交通运输部资料](https://xxgk.mot.gov.cn/2020/jigou/glj/202006/P020240611383749761265.pdf#page=171)。警告标志与铺装使用程序几何绘制。样式和位置未经现场测绘，不能据此判断现实道路情况。
+
+## 志学巷街景
+
+[志学巷](https://www.openstreetmap.org/way/1010398403)与[天府六小地块](https://www.openstreetmap.org/way/1010394968)采用 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 数据，ODbL 1.0。项目的 Roads.txt、Campus.txt 随包提供。[天府发布](https://m.thepaper.cn/newsDetail_forward_4326869)提供地址与设施信息，[校方供稿](https://www.scjyxw.com/xiaoxue/news/20220518/1000010000281149.html)提供学校名称与景观描述。校名墙字形使用 Noto Sans SC，见 OFL.txt。未将网页照片用作贴图。沿街围墙、停车点与斑马线等为推测，见 ACADEMY.md。
+
 ## 乐学巷口
 
 [乐学巷](https://www.openstreetmap.org/way/1010398404) 和 [万东北一路](https://www.openstreetmap.org/way/1010398405) 的中心线、名称来自 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，ODbL 1.0。路牌造型参考[成都路名牌试点报道](https://news.sina.com.cn/c/2016-05-24/doc-ifxsktvr1167101.shtml)，沿用项目的 Noto Sans SC 字形。牌位和翻译、标线、铺装和坡道为游戏推定。
@@ -97,3 +105,17 @@ MapData/RoadRules.txt 与 Roads.txt 对应，采用上述 OpenStreetMap 数据�
 ### 兴隆湖书店室内
 
 公共空间设计资料见 [ArchDaily](https://www.archdaily.com/zh/971351/cheng-du-xing-long-hu-zhong-xin-shu-dian-mu-da-jian-zhu)、[有方](https://www.archiposition.com/items/20211105035108)和[谷德设计网](https://www.gooood.cn/chengdu-xinglong-lake-citic-bookstore-china-by-muda-architects.htm)。书店场景使用自建几何和程序生成的地面、水下纹理，未打包项目摄影或设计图。建筑轮廓与步道沿用上述 OSM 许可，重建范围和估算项见 FOLIO.md。
+
+江滩公园近岸环境与白鹭行为参考[成都公园城市报道](https://news.sina.com.cn/c/2020-01-16/doc-iihnzahk4402711.shtml)。岸线沿用 Jinjiang.txt 的 OSM 数据。步道布置、石滩、植物、坐凳与鸟类动画为本项目程序生成，范围见 REED.md。
+
+## 锦江东岸与府滨北路
+
+[府滨北路](https://www.openstreetmap.org/way/243150586)、[怡丰花园](https://www.openstreetmap.org/way/484509731)、[府河小区](https://www.openstreetmap.org/way/1065034161)的平面数据来自 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。随包的 MapData/Fubin.txt 包含处理后的几何与场景参数，衍生数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。滨水改造构想参考[中和街巷报道](https://www.thepaper.cn/newsDetail_forward_16423669)与[街区设计介绍](https://www.sohu.com/a/451991899_120214231)。舞台、廊亭及故事为游戏设计，未使用报道中的图片。牌匾字形沿用项目字体，见 OFL.txt。
+
+## 世纪城路与江滩双桥
+
+随包 MapData/Century.txt 的公园步道和桥梁线形来自 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，衍生数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。Link 行为游戏补充连接段，编号 0。世纪峰景的立面设计参考 [CREDAWARD](https://www.credaward.com/project/longfor-peak-view-chengdu/)和[金盘奖](https://award.kinpan.com/webvotedetails/index/20170629142504906250041433a69a1)。立面、桥面、植被和导视为程序建模，未打包项目摄影，导视字形沿用 Noto Sans SC，许可见 OFL.txt。
+
+## 交子大道与银杏书亭
+
+道路沿用 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 数据，许可见 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。街道空间参考[川观新闻](https://cbgc.scol.com.cn/news/1890917?activeId=scol)，银杏树阵参考[成都极美小分队的交子大道图集](https://static.cdsb.com/micropub/Articles/202511/c2eed19d0004c8cb987f93b07d0f87bf.html)，书亭灵感来自[微成都的朵云书院报道](https://m.thepaper.cn/newsDetail_forward_14719189)。游戏使用程序生成的模型和叶片，未将报道照片用作贴图。

@@ -15,6 +15,20 @@ public partial class Chengdu {
         }
         return true;
     }
+    // At a turn, the closest lane in front of the bumper can be a one-way
+    // road leading back around the block. Prefer the remaining route.
+    bool AlongRoute(Vector3 here,Vector3 point,Vector3 direction){
+        var from=here;
+        for(int i=0;i<s.route.Count;i++){
+            var to=s.route[i];var line=to-from;
+            float along=Vector3.Dot(point-from,line);
+            if(along>0&&along<=line.sqrMagnitude&&Vector3.Dot(line.normalized,direction)>.9f&&
+               (point-from-line*(along/line.sqrMagnitude)).sqrMagnitude<36)return true;
+            if((to-here).sqrMagnitude>100*100)break;
+            from=to;
+        }
+        return false;
+    }
     bool Relocate(bool automatic){
         if(park||train||garage)return false;
         var here=Flat(s.p);var g=s.guidance;
@@ -46,6 +60,7 @@ public partial class Chengdu {
                         float advance=Vector3.Dot(p-here,forward);
                         cost+=advance<9?1250:0;
                         cost+=(1-angle)*600;
+                        if(!AlongRoute(here,p,f))cost+=2500;
                     }
                     if(cost>=score||!ClearLanding(p,f))continue;
                     var path=s.destination>=0&&s.route.Count>0?Path(end,g.end):null;
@@ -83,7 +98,8 @@ public partial class Chengdu {
         }
         // A failed pull-over can wedge the lead between a second row and the
         // player. Stop repeatedly requesting the same displacement.
-        bool blocked=false;
+        bool blocked=s.queueTime>10&&!lead.yielding&&lead.waiting>2.4f&&
+                     lead.retreat<=.25f&&Mathf.Abs(Vector3.Dot(lead.cachedPosition-p,Right(f)))<1.96f;
         var head=lead;
         // Follow stopped traffic around a bend, stopping at the first gap.
         for(int depth=0;depth<7;depth++){
@@ -95,7 +111,9 @@ public partial class Chengdu {
                 var d=other.cachedPosition-head.cachedPosition;
                 float ahead=Vector3.Dot(d,axis),side=Mathf.Abs(Vector3.Dot(d,Right(axis)));
                 if(ahead< -1||ahead>12||side>4.5f)continue;
-                if(Vector3.Dot(other.cachedForward,axis)<.78f){
+                // Use the pilot's lane alignment here too. A shallow merge
+                // can otherwise look like a continuation of the waiting line.
+                if(Vector3.Dot(other.cachedForward,axis)<LaneAlignment){
                     if(ApproachSpeed(other.cachedPosition,other.cachedForward,14)>=13.9f)blocked=true;
                 }else if(ahead>1&&ahead<nearest&&side<2.5f){
                     next=other;nearest=ahead;
@@ -130,8 +148,26 @@ public partial class Chengdu {
             g.attempts=tries;g.progress=Flat(s.p);return true;
         }
         if((p-g.progress).sqrMagnitude>10*10){g.progress=p;g.attempts=0;g.stalled=0;}
-        if(s.clock<g.retry||Mathf.Abs(s.speed)>.55f||ApproachSpeed(p,f,14)<1){
+        // A glancing collision can leave nonzero wheel speed while the swept
+        // body stays pinned. Trust sustained contact only until it moves 50 cm.
+        if(s.clock<g.retry||(Mathf.Abs(s.speed)>.55f&&s.held<.1f)||ApproachSpeed(p,f,14)<1){
             g.gridlock=g.stalled=0;return false;
+        }
+        // A predicted conflict can hold a lane change before contact. If the
+        // gap stays closed and there is no signal or queue to wait for,
+        // abandon the pass and follow a new route from the current lane.
+        if(s.passNodes>0&&s.queuedBehind==null&&s.held==0&&Mathf.Abs(s.speed)<.1f&&
+            ApproachSpeed(p,f,14)>=13.9f){
+            g.stalled+=dt;
+            if(g.stalled>=3){
+                g.stalled=0;
+                if(Replan(true)){
+                    s.passTimer=s.clock+6;
+                    if(s.turns.direction!=0)s.turns.Toggle(s.turns.direction);
+                    return true;
+                }
+            }
+            return false;
         }
         bool locked=CrossingLock(p,f,dt);
         if(!locked&&(s.queuedBehind!=null&&s.held<.2f||s.held<.1f&&s.clock>=g.contactUntil)){

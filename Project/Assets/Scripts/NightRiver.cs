@@ -37,17 +37,25 @@ public partial class Chengdu {
     }
     void SelectLanterns(Vector3 eye){
         int limit=quality==0?5:quality==1?10:quality==2?20:28;
-        if(!lampsDirty&&lampLimit==limit&&(lastEye-eye).sqrMagnitude<4)return;
+        if(!InLocal&&!lampsDirty&&lampLimit==limit&&(lastEye-eye).sqrMagnitude<4)return;
         lampsDirty=false;lastEye=eye;lampLimit=limit;
-        var key=Index(eye);int count=0;
+        int count=0;
+        for(int slot=0;slot<(InLocal?players.Count:1);slot++){
+        var origin=InLocal?players[slot].At:eye;
+        var key=Index(origin);
+        int start=count,quota=InLocal?Mathf.Max(1,limit/players.Count):limit;
         for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
             if(!lanterns.TryGetValue(key+new Vector2Int(x,z),out var points))continue;
             foreach(var (p,style) in points){
-                float dist=(eye-p).sqrMagnitude;
+                float dist=(origin-p).sqrMagnitude;
+                bool used=false;
+                for(int j=0;j<start;j++)if(closest[j].pos==p)used=true;
+                if(used||count==start+quota&&dist>=closest[count-1].distance)continue;
                 if(dist>185*185||count==limit&&dist>=closest[count-1].distance)continue;
-                int i=Mathf.Min(limit-1,count);
-                while(i>0&&closest[i-1].distance>dist){closest[i]=closest[i-1];i--;}
-                closest[i]=(p,style,dist);count=Mathf.Min(count+1,limit);
+                int i=Mathf.Min(start+quota-1,count);
+                while(i>start&&closest[i-1].distance>dist){closest[i]=closest[i-1];i--;}
+                closest[i]=(p,style,dist);count=Mathf.Min(count+1,start+quota);
+            }
             }
         }
         for(int i=0;i<lampPool.Length;i++){
@@ -112,7 +120,7 @@ public partial class Chengdu {
         bool near=quality>=2&&!park&&(InHall(eye)||Flat(eye-XZ(-1592,7384)).sqrMagnitude<330*330||
                    Flat(eye-BookOrigin).sqrMagnitude<315*315);
         if(s.sky==3&&!park)SelectLanterns(eye);
-        LakeLife(eye);
+        LakeLife(eye);RiverBird(eye);
         ExhibitionView(eye);
         SalonReflection(eye);
         RiverMirror(eye,near&&eye.y>.14f);
@@ -134,7 +142,12 @@ public partial class Chengdu {
         }
         Set(bridgeWhite,new Color(.68f,.83f,1),8400);
         Set(bridgeAmber,new Color(1,.265f,.033f),6850);
+        Set(lanternPaper,new Color(1,.105f,.02f),840);
         Set(bridgeBlue,new Color(.12f,.34f,1),1200);
+        Set(seaGold,new Color(1,.55f,.13f),1250);
+        Set(seaPearl,new Color(1,.93f,.72f),930);
+        Set(seaRed,new Color(1,.091f,.036f),820);
+        Set(seaAmber,new Color(1,.62f,.11f),975);
         Set(room,new Color(1,.55f,.26f),1070);
         Set(office,new Color(.58f,.76f,1),512);
         Set(shade,new Color(1,.69f,.4f),275);

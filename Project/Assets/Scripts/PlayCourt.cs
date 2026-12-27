@@ -4,7 +4,9 @@ public partial class Chengdu {
     // The shared landscape is inferred. Distances are in metres, along +X
     // from the west stair towards the east landing. The same spline drives
     // the stainless bed, coloured cheeks, rails and the rider's pelvis.
-    static readonly Vector3 playOrigin=XZ(-22,57);
+    // LocalGarden's static entrance offsets also use Pad(). Partial class
+    // field initializers have no guaranteed order across files.
+    static Vector3 playOrigin=>XZ(-22,57);
     const float matY=.074f,deckTop=1.194f,bedStart=.38f,bedEnd=3.18f;
     const string cedar="ae7547",teal="236f68",ivory="ffedcf",saffron="ec9938",dark="27333e";
     static Vector3 Pad(float x,float y,float z)=>playOrigin+P(x,y,z);

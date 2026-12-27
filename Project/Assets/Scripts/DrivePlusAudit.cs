@@ -95,7 +95,59 @@ public partial class Chengdu {
         }
         Check("slow-follow",low);
         Check("atlas",roadLetters.Length>300&&avenueBeds.Count>0);
+        Check("lexue-lock",JamReplay(false));
+        Check("fuzhou-merge",JamReplay(true));
         Debug.Log($"PLUS COMPLETE failures={errors}");
         Application.Quit(errors==0?0:1);
+    }
+
+    // Replay the two stationary traffic clusters from -contacts. Keep the
+    // obstacles in place so a lucky gap cannot mask a repeated recovery.
+    bool JamReplay(bool merge){
+        SelectCar(0);s.basement=false;s.clock=0;
+        foreach(var a in job.agents)a.t.position=a.cachedPosition=P(0,-90,0);
+        int index=0;
+        void Stop(float x,float z,Vector3 forward,bool yielding=false,float wait=0,int kind=0){
+            var a=job.agents[index++];
+            a.kind=kind;a.kick=Vector3.zero;
+            a.t.position=a.cachedPosition=XZ(x,z);a.cachedForward=forward.normalized;
+            a.hull=TrafficHull(a,a.cachedPosition,Yaw(forward));
+            a.actual=a.conflictWait=a.retreat=0;a.waiting=wait;a.yielding=yielding;
+        }
+        int dest=merge?6:2;
+        var aim=merge?XZ(-2043.48f,-7456.65f):XZ(-141.43f,120.14f);
+        var axis=merge?XZ(-.83f,-.56f).normalized:Approach;
+        if(merge){
+            var west=XZ(-1,-.01f);
+            Stop(-2037.81f,-7456.83f,west,false,2.38f);
+            Stop(-2026.21f,-7456.70f,west);
+            Stop(-2020.41f,-7456.69f,west,true);
+            Stop(-2032.01f,-7456.77f,west);
+            Stop(-2027.70f,-7447.22f,axis,true);
+            Stop(-2037.74f,-7453.84f,axis,true,20);
+            Stop(-2022.87f,-7444.01f,axis,true);
+            Stop(-2033.02f,-7453.56f,axis,true);
+            s.p=P(-2032.84f,.04f,-7449.98f);
+        }else{
+            Stop(-150.36f,109.44f,LexueForward);
+            Stop(-146.12f,113.40f,LexueForward,true);
+            Stop(-149.58f,123.10f,axis);
+            Stop(-146.80f,124.87f,axis);
+            // Use the bus footprint to exercise the tightest clearance.
+            Stop(-142.70f,116.54f,XZ(.54f,.84f),kind:5);
+            s.p=P(-138.54f,.04f,115.87f);
+        }
+        s.yaw=Yaw(axis);Navigate(dest);s.route[0]=aim;
+        bool clear=!StreetHit(CarAt(s.p,s.yaw));
+        for(int tick=0;tick<2000;tick++){
+            s.clock+=.02f;Drive(.02f);
+            clear&=!StreetHit(CarAt(s.p,s.yaw));
+            if(Vector3.Dot(Flat(s.p)-aim,axis)>14){
+                Debug.Log($"JAM {Labels[dest]} cleared in {tick+1} ticks at {s.p} clear {clear}");
+                return clear&&s.pilot&&s.destination==dest&&s.route.Count>0;
+            }
+        }
+        Debug.LogWarning($"JAM {Labels[dest]} timeout at {s.p} held {s.held} gridlock {s.guidance.gridlock}");
+        return false;
     }
 }

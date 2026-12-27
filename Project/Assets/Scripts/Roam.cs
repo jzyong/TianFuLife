@@ -42,6 +42,7 @@ public partial class Chengdu {
         foreach(var q in s.route)bounds.Encapsulate(q);
         if(previewPath!=null)foreach(var q in previewPath)bounds.Encapsulate(q);
         if(walking)bounds.Encapsulate(Flat(s.p));
+        if(LeafActive)foreach(var q in LeafPath)bounds.Encapsulate(q);
         if(Returning){
             for(int i=0;i<=returnIndex;i++)bounds.Encapsulate(footsteps[i].p);
         }else if(s.pin.HasValue)bounds.Encapsulate(s.pin.Value);
@@ -67,7 +68,7 @@ public partial class Chengdu {
         if(!s.pin.HasValue||walking)return;
         var target=s.landmark>0?ParkingTarget(s.landmark):MarkApproach;
         if(target.x< -5600||target.x>2350||target.z>13000||target.z< -11550)return;
-        var end=Nearest(target);
+        var end=SchoolPin?schoolStop:Nearest(target);
         if((end-target).sqrMagnitude>180*180&&s.landmark<0)return;
         if(s.route.Count>0&&s.destination==(s.landmark<0?MapStop:s.landmark)&&end==s.guidance.end)return;
         var from=ForwardNode(Flat(s.p));
@@ -84,7 +85,7 @@ public partial class Chengdu {
         if(s.landmark>=0){Navigate(s.landmark,s.landmark==0?null:previewPath,automatic);return;}
         Vector3 target=MarkApproach,p=Flat(s.p);
         if(target.x< -5600||target.x>2350||target.z>13000||target.z< -11550){mapStatus="已超出探索范围，请重新标记";return;}
-        var end=Nearest(target);
+        var end=SchoolPin?schoolStop:Nearest(target);
         if(end.x< -5600||end.x>2350||end.z>13000||end.z< -11550||(end-target).sqrMagnitude>180*180){mapStatus="离路网太远，请靠近道路标记";return;}
         var route=previewPath??Path(ForwardNode(p),end);
         if(route.Count==0||(route[route.Count-1]-end).sqrMagnitude>1){mapStatus="此处路网未连通，请另选位置";return;}
@@ -97,28 +98,56 @@ public partial class Chengdu {
     // Fill the same water triangles used for bank and lamp tests, once
     // per redraw. Raster coordinates increase northwards, GUI y goes down.
     void ChartFill(Vector2 a,Vector2 b,Vector2 c,Color32 tint){
+        MapFill(chartData,ChartW,ChartH,a,b,c,tint);
+    }
+    static void MapFill(Color32[] pixels,int width,int height,Vector2 a,Vector2 b,Vector2 c,Color32 tint){
         if(a.y>b.y)(a,b)=(b,a);
         if(b.y>c.y)(c,b)=(b,c);
         if(a.y>b.y)(a,b)=(b,a);
-        if(c.y<=0||a.y>=ChartH||a.y==c.y||Mathf.Max(a.x,Mathf.Max(b.x,c.x))<0||Mathf.Min(a.x,Mathf.Min(b.x,c.x))>=ChartW)return;
-        int top=Mathf.Min(ChartH,Mathf.CeilToInt(c.y));
+        if(c.y<=0||a.y>=height||a.y==c.y||Mathf.Max(a.x,Mathf.Max(b.x,c.x))<0||Mathf.Min(a.x,Mathf.Min(b.x,c.x))>=width)return;
+        int top=Mathf.Min(height,Mathf.CeilToInt(c.y));
         for(int y=Mathf.Max(0,Mathf.CeilToInt(a.y));y<top;y++){
             float left=a.x+(c.x-a.x)*(y-a.y)/(c.y-a.y);
             float right=y<b.y?a.x+(b.x-a.x)*(y-a.y)/(b.y-a.y):b.x+(c.x-b.x)*(y-b.y)/(c.y-b.y);
-            int lo=Mathf.Max(0,Mathf.CeilToInt(Mathf.Min(left,right))),hi=Mathf.Min(ChartW,Mathf.CeilToInt(Mathf.Max(left,right)));
-            for(int x=lo;x<hi;x++)chartData[y*ChartW+x]=tint;
+            int lo=Mathf.Max(0,Mathf.CeilToInt(Mathf.Min(left,right))),hi=Mathf.Min(width,Mathf.CeilToInt(Mathf.Max(left,right)));
+            for(int x=lo;x<hi;x++)pixels[y*width+x]=tint;
         }
     }
     readonly List<Hull> mapBlocks=new();
     readonly List<(Rect r,string name)> roadText=new();
     readonly HashSet<string> printed=new();
+    Vector3 schoolWalk;
+    Vector3[] schoolLot;
+    bool SchoolPin=>s.pin.HasValue&&(s.pin.Value-schoolWalk).sqrMagnitude<.01f;
+    // Use chart pixels (north up) for both drawing and picking this local stop.
+    bool SchoolLabel(out Rect rect){
+        var loc=PixelAt(XZ(-263,74));
+        rect=new Rect(loc.x-52,loc.y-16,104,32);
+        if(schoolLot==null||pixelsPerMetre<.61f||rect.x<16||rect.xMax>ChartW-16||
+            rect.y<50||rect.yMax>ChartH-50)return false;
+        return (PixelAt(MapEye)-loc).sqrMagnitude>72*72&&
+            (!s.pin.HasValue||(PixelAt(s.pin.Value)-loc).sqrMagnitude>69*69);
+    }
     void DrawChart(){
         if(!chart)chart=new Texture2D(ChartW,ChartH,TextureFormat.RGBA32,false){wrapMode=TextureWrapMode.Clamp};
         chartData??=new Color32[ChartW*ChartH];
         System.Array.Fill(chartData,(Color32)ColorOf("132938"));
         Color32 water=ColorOf("175878"),roadInk=ColorOf("466273"),main=ColorOf("688798");
         if(pixelsPerMetre>.12f){
+            if(schoolLot!=null){
+                var centre=PixelAt(XZ(-300,67));
+                for(int i=1;i<schoolLot.Length;i++)
+                    ChartFill(centre,PixelAt(schoolLot[i-1]),PixelAt(schoolLot[i]),ColorOf("1a4544"));
+            }
             Color32 block=ColorOf("284251");
+            foreach(var wing in eastHomes.Values){
+                var p=PixelAt(wing.ring[0]);
+                if(Mathf.Abs(p.x-MidChart.x)>MidChart.x+170*pixelsPerMetre||
+                   Mathf.Abs(p.y-MidChart.y)>MidChart.y+170*pixelsPerMetre)continue;
+                var tri=wing.roof;
+                for(int k=0;k<tri.Length;k+=3)ChartFill(PixelAt(wing.ring[tri[k]]),
+                    PixelAt(wing.ring[tri[k+1]]),PixelAt(wing.ring[tri[k+2]]),block);
+            }
             foreach(var b in mapBlocks){
                 var v=b.p-mapCentre;
                 if(Mathf.Abs(v.x)>b.dx+MidChart.x/pixelsPerMetre||Mathf.Abs(v.z)>b.dz+MidChart.y/pixelsPerMetre)continue;
@@ -134,6 +163,7 @@ public partial class Chengdu {
             if(Mathf.Max(a.x,b.x)<-10||Mathf.Min(a.x,b.x)>ChartW+10||Mathf.Max(a.y,b.y)<-10||Mathf.Min(a.y,b.y)>ChartH+10)return;
             Stroke(chartData,ChartW,ChartH,a,b,width,ink);
         }
+        bool hasSchool=SchoolLabel(out var label);
         foreach(var e in streets){
             var a=PixelAt(e.a);var b=PixelAt(e.b);
             bool major=e.w>=10||e.SixLane;
@@ -141,6 +171,7 @@ public partial class Chengdu {
             Line(a,b,Mathf.Clamp(e.w*pixelsPerMetre,major?3:1,16),major?main:roadInk);
             if(roadText.Count>=10||pixelsPerMetre<.22f||string.IsNullOrEmpty(e.name)||printed.Contains(e.name)||(a-b).sqrMagnitude<72*72)continue;
             var mid=(a+b)*.5f;
+            if(hasSchool&&(mid-label.center).sqrMagnitude<119*119)continue;
             bool nearStop=false;
             foreach(var point in Places)if((PixelAt(point)-mid).sqrMagnitude<135*135){nearStop=true;break;}
             if(nearStop&&pixelsPerMetre>.09f)continue;
@@ -151,6 +182,7 @@ public partial class Chengdu {
             foreach(var q in roadText)if((q.r.center-box.center).sqrMagnitude<150*150){clash=true;break;}
             if(!clash){roadText.Add((box,e.name));printed.Add(e.name);}
         }
+        if(pixelsPerMetre>.28f)RiverWays(false);
         Line(PixelAt(GateNode),PixelAt(XZ(38,0)),5,main);
         var prev=PixelAt(s.p);
         foreach(var v in s.route){
@@ -187,7 +219,9 @@ public partial class Chengdu {
                     float d=(PixelAt(Places[i])-at).sqrMagnitude;
                     if(d<best){id=i;best=d;}
                 }
-                MarkPoint(id>=0?Places[id]:GroundAt(at),id);
+                bool schoolHit=id<0&&SchoolLabel(out var label)&&label.Contains(at);
+                MarkPoint(id>=0?Places[id]:schoolHit?schoolWalk:GroundAt(at),id);
+                if(schoolHit)FitRoute();
             }
             e.Use();return;
         }
@@ -210,7 +244,9 @@ public partial class Chengdu {
         Rect pane=new Rect(x+18,top+68,width-36,h);
         RectFill(x,top,width,h+170,Ink);RectFill(x,top,width,3,Mint);
         TextAt(x+20,top+14,walking?"步行探索":s.pilot?StopName(s.destination):"城市地图",23,Color.white,205);
-        string title=Returning?"原路回车   "+DistanceText(BackDistance):previewPath!=null?"路线预览":s.route.Count>0?"路线剩余   "+DistanceText(Remaining()):walking?"距车   "+DistanceText((foot-s.p).magnitude):"自由探索";
+        string title=Returning?"原路回车   "+DistanceText(BackDistance):previewPath!=null?"路线预览":
+            LeafActive?(gardenGuide==1?"银杏书亭   ":"返回车位   ")+DistanceText(LeafDistance(out _,out _)):
+            s.route.Count>0?"路线剩余   "+DistanceText(Remaining()):walking?"距车   "+DistanceText((foot-s.p).magnitude):"自由探索";
         TextAt(x+232,top+18,title,17,Gold,200);
         if(Btn(x+width-407,top+12,124,"当前位置"))FocusMap(MapEye,walking?3.8f:1.85f);
         if(Btn(x+width-276,top+12,119,"查看全程"))FitRoute();
@@ -236,6 +272,11 @@ public partial class Chengdu {
             if(s.pin.HasValue&&Mathf.Abs(PixelAt(s.pin.Value).y-loc.y)<32&&Mathf.Abs(PixelAt(s.pin.Value).x-loc.x)<span+30)continue;
             RectFill(left,cy-13,span,26,Ink);TextAt(left,cy-14,Labels[i],15,Gold,span,TextAnchor.MiddleCenter);
         }
+        if(SchoolLabel(out var label)){
+            float left=pane.x+label.x*kx,topEdge=pane.yMax-label.yMax*ky;
+            RectFill(left,topEdge,label.width*kx,label.height*ky,Ink);
+            TextAt(left,topEdge+(label.height*ky-26)/2,"天府六小",14,SchoolPin?PinInk:Mint,label.width*kx,TextAnchor.MiddleCenter);
+        }
         TextAt(pane.x+14,pane.y+6,"N  ↑",15,Color.white);
         float metre=Mathf.Pow(10,Mathf.Floor(Mathf.Log10(142/(kx*pixelsPerMetre))));
         if(metre*kx*pixelsPerMetre<48)metre*=3;
@@ -243,7 +284,7 @@ public partial class Chengdu {
         TextAt(pane.x+15,pane.yMax-39,DistanceText(metre),13,Pale);
         TextAt(pane.xMax-288,pane.yMax-29,"© OpenStreetMap contributors   ·   ODbL",11,Pale,275,TextAnchor.MiddleRight);
         float y0=pane.yMax+7;
-        string status=mapStatus!=""?mapStatus:s.pin.HasValue?(s.landmark<0?(IsGrocerPin?"小满生鲜":"地图标记"):Labels[s.landmark])+"   ·   直线 "+DistanceText(Flat(s.pin.Value-MapEye).magnitude):"点击标记地点   ·   拖动平移   ·   滚轮缩放";
+        string status=mapStatus!=""?mapStatus:s.pin.HasValue?(s.landmark<0?(IsGrocerPin?"小满生鲜":SchoolPin?"天府六小街边":"地图标记"):Labels[s.landmark])+"   ·   直线 "+DistanceText(Flat(s.pin.Value-MapEye).magnitude):"点击标记地点   ·   拖动平移   ·   滚轮缩放";
         bool compact=pane.width<940;
         if(compact&&!s.pin.HasValue&&mapStatus=="")status="点击标记地点   ·   拖动平移";
         TextAt(pane.x,y0,status,16,s.pin.HasValue?PinInk:Pale,Mathf.Min(376,pane.width-548));

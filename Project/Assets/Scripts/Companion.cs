@@ -48,13 +48,49 @@ public partial class Chengdu {
         walkKid=kid;footVelocity=inputStep=Vector3.zero;cameraArm=-1;stairOffset=0;
         avatar.Visible(!eyes);buddy.Visible(true);if(riding)RideLook();
     }
+    // Slide resolves X and Z separately. Two valid samples a few centimetres
+    // apart can therefore clip a corner if the follower takes the chord.
+    bool RoundFootstep(Vector3 target,bool below){
+        if(partnerBelow!=below||Mathf.Abs(partner.y-target.y)>.12f||
+           Flat(target-partner).sqrMagnitude>.32f*.32f)return false;
+        bool Clear(Vector3 a,Vector3 b){
+            int n=Mathf.CeilToInt(Vector3.Distance(a,b)/.015f);
+            for(int j=1;j<=n;j++){
+                var p=Vector3.Lerp(a,b,(float)j/n);
+                p.y=WalkingHeight(p,below);
+                if(Mathf.Abs(p.y-partner.y)>.12f||!CanStand(p,below))return false;
+            }
+            return true;
+        }
+        bool Via(Vector3 p){
+            if(Flat(p-partner).sqrMagnitude<.0001f||Flat(p-target).sqrMagnitude<.0001f||
+               !Clear(partner,p)||!Clear(p,target))return false;
+            p.y=WalkingHeight(p,below);trail.Insert(0,(p,below));return true;
+        }
+        if(Via(P(target.x,partner.y,partner.z))||Via(P(partner.x,partner.y,target.z)))return true;
+        var side=Right(target-partner)*.047f;
+        var mid=(partner+target)*.5f;
+        return Via(mid+side)||Via(mid-side);
+    }
     void FollowTrail(float dt){
         if(trail.Count==0||(trail[^1].p-foot).sqrMagnitude>.13f*.13f)trail.Add((foot,footBelow));
         // Ignore a loop ending beside us. A tall deck above us is not nearby.
         float gap=(partner-foot).magnitude;
         if(gap<.87f&&partnerBelow==footBelow){trail.Clear();trail.Add((foot,footBelow));}
-        float budget=Mathf.Min(4.38f,Mathf.Max(0,(gap-.86f)*4.7f)+footVelocity.magnitude)*dt;
-        if(trail.Count<10)budget=Mathf.Min(budget,Mathf.Max(0,gap-.91f));
+        // Close up on the landing so a leader stopping at the tactile
+        // strip doesn't strand the companion at the lip of the kerb.
+        bool LandingOf(Vector3 centre,Vector3 axis){
+            var v=foot-centre;
+            if(v.sqrMagnitude>45||Mathf.Abs(Vector3.Dot(v,axis))>1.92f)return false;
+            float x=Mathf.Abs(Vector3.Dot(v,Right(axis)));
+            return x>4.56f&&x<6.35f;
+        }
+        bool landing=!footBelow&&!partnerBelow&&
+            (schoolRoad!=null&&LandingOf(SchoolCrossing,schoolRoad.Dir)||LandingOf(LexueNode-LexueForward*11.05f,LexueForward));
+        float spacing=landing?.66f:.91f;
+        float budget=Mathf.Min(4.38f,Mathf.Max(0,(gap-spacing+.05f)*4.7f)+footVelocity.magnitude)*dt;
+        if(trail.Count<10)budget=Mathf.Min(budget,Mathf.Max(0,gap-spacing));
+        bool bent=false;
         while(budget>.0001f&&trail.Count>0){
             var target=trail[0];float length=Flat(target.p-partner).magnitude;
             if(length<.001f){trail.RemoveAt(0);continue;}
@@ -63,7 +99,10 @@ public partial class Chengdu {
             if(!below&&next.z>7100&&next.z<7560&&DeckHeight(next,partner.y,out var level))next.y=level;
             else {
                 next.y=WalkingHeight(next,below);
-                if(!CanStand(next,below))break;
+                if(!CanStand(next,below)){
+                    if(bent||!RoundFootstep(target.p,below))break;
+                    bent=true;continue;
+                }
             }
             if(Mathf.Abs(next.y-partner.y)>.24f)break;
             partner=next;partnerBelow=below;

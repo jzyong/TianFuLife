@@ -40,7 +40,7 @@ def letters(label):
     return ';'.join('%.4f,%.4f'%((x-width/2)/scale,(y-center)/scale) for x,y in polys)
 
 targets=['锦江漫游','CHENGDU','观光车','出口','5','江','桥','城','RIVER','BRIDGE','CITY','天府双塔','南塔','北塔','TIANFU','F1','F2','F3','F4','F5','G1','G2','本草荟','空中花园','1','R',
-         '乐学巷','万东北一路','LEXUE LANE','WANDONGBEI 1ST RD','南','北','东','西']
+         '乐学巷','万东北一路','LEXUE LANE','WANDONGBEI 1ST RD','南','北','东','西','四川天府新区第六小学','志学巷','67','TIANFU NO. 6 PRIMARY SCHOOL','6','府滨北路','中和','锦江','五岔子大桥','茶','书','水岸','FUBIN NORTH RD','渔火水岸','JINJIANG','江滩公园','世纪城路','JIANGTAN PARK','SHIJICHENG RD','1号楼','2号楼','3号楼','4号楼','5号楼','6号楼','7号楼','8号楼','9号楼','10号楼','银杏书亭','交子大道','GINKGO','JIAOZI AVE']
 out=Path('Project/Assets/Resources/HallType.txt')
 out.write_text(''.join(f'{s}|{letters(s)}\n' for s in targets))
 print(out.stat().st_size,'bytes')

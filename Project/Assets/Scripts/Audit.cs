@@ -454,19 +454,23 @@ public partial class Chengdu {
         // The signal and camera fixtures above jump in space and time.
         // Start a reproducible traffic stream here, then keep the same
         // vehicles and clock running through all six consecutive legs.
+        float previousScale=Time.timeScale;
+        Time.timeScale=0;
         Random.InitState(17091);
         foreach(var car in job.agents)car.t.position=car.cachedPosition=P(0,-90,0);
         SelectCar(0);s.clock=0;
+        StreetLife(0);
         Navigate(1);
         int approachTicks=0;
         for(int k=0;k<PilotBudget&&!s.parked;k++){
             approachTicks++;
             FixedUpdate();Physics.SyncTransforms();
-            if(k==520||k==870||k==1280||k==1400)yield return Capture(dir,"route"+k);
+            if(k==520||k==870||k==1280||k==1400)yield return CaptureDriveFrame(dir,"route"+k);
         }
         Debug.Log("AUDIT approachTicks "+approachTicks);
         Debug.Log("AUDIT parked="+s.parked+" position="+s.p);
-        yield return Capture(dir,"city");
+        yield return CaptureDriveFrame(dir,"city");
+        Debug.Log("AUDIT driveClock "+(Mathf.Abs(s.clock-approachTicks*Time.fixedDeltaTime)<.05f)+" seconds "+s.clock);
         for(int trial=0;trial<3;trial++){
             if(trial>0){Navigate(1);RunPilot();}
             Debug.Log("AUDIT WanAn "+trial+" "+s.parked+" "+s.p);
@@ -474,6 +478,10 @@ public partial class Chengdu {
             Navigate(0);RunPilot();
             Debug.Log("AUDIT B1 "+trial+" "+s.parked+" "+s.p);
         }
+        // Keep the interrupted parking leg in this traffic stream, before
+        // switching worlds and running the unrelated rail and fleet fixtures.
+        MidBayAudit();
+        Time.timeScale=previousScale;
         for(int i=0;i<4;i++){Quality(i);yield return null;Debug.Log("AUDIT preset "+quality+" range "+cam.farClipPlane);}
         Quality(1);
         var keep=s.p;Switch(1);yield return Capture(dir,"child");Debug.Log("AUDIT childGrip "+gripError);
@@ -524,8 +532,9 @@ public partial class Chengdu {
         }
         SelectCar(0);s.p=P(-54,-.8f,2);s.yaw=-90;Sync();
         yield return Capture(dir,"gate");
-        MidBayAudit();
+        Time.timeScale=0;
         yield return LongRoutes();
+        Time.timeScale=previousScale;
         inspecting=true;
         var shore=XZ(-2084.66f,-9776.35f);
         for(int j=0;j<54;j++)Stream(shore,true);
@@ -595,29 +604,61 @@ public partial class Chengdu {
         cam.transform.LookAt(bridgeRoute[1]+P(0,1.46f,0));cam.fieldOfView=61;
         yield return Capture(dir,"boardwalk");
     }
-    IEnumerator RoutesOnly(){inspecting=hideHud=true;yield return LongRoutes();Application.Quit();}
+    IEnumerator CaptureDriveFrame(string dir,string name){
+        // Drawing a frame may consume random numbers unrelated to traffic.
+        var state=Random.state;
+        bool previousTest=tripTesting;
+        tripTesting=true;
+        yield return Capture(dir,name);
+        tripTesting=previousTest;
+        Random.state=state;
+    }
+    IEnumerator RoutesOnly(){
+        inspecting=hideHud=true;
+        Time.timeScale=0;Random.InitState(17095);
+        yield return LongRoutes();Application.Quit();
+    }
     IEnumerator LongRoutes(){
         // RiverAudit continues on foot from the actual Wuchazi arrival.
         // Keep it last even after more destinations are appended.
         foreach(int id in Enumerable.Range(2,Places.Length-2).OrderBy(id=>id==10)){
             SelectCar(0);Navigate(id);
-            for(int j=0;j<145000&&!s.parked&&s.pilot&&s.held<18;j++){
+            int j=0;
+            for(;j<145000&&!s.parked&&s.pilot&&s.held<18;j++){
+                var prev=s.p;
                 if(j<1600){FixedUpdate();Physics.SyncTransforms();}
                 else {s.clock+=.02f;Drive(.02f);Traffic(.02f);}
+                if((prev-s.p).sqrMagnitude>4||j%20000==0)
+                    Debug.Log($"ROUTE progress {Labels[id]} tick {j} {prev} to {s.p} left {s.route.Count} goal {s.route.FirstOrDefault()}");
             }
+            Debug.Log($"ROUTE ticks {Labels[id]} {j}");
             if(!s.parked){
                 Debug.Log($"ROUTE stalled speed {s.speed} held {s.held} queue {s.queueTime} behind {s.queuedBehind!=null} gridlock {s.guidance.gridlock} attempts {s.guidance.attempts} pass {s.passNodes} left {s.route.Count} goal {s.route.FirstOrDefault()}");
                 foreach(var a in job.agents)if((a.cachedPosition-s.p).sqrMagnitude<300)
-                    Debug.Log($"ROUTE car {a.cachedPosition} forward {a.cachedForward} speed {a.actual} wait {a.waiting} conflict {a.conflictWait} yield {a.yielding} retreat {a.retreat}");
+                    Debug.Log($"ROUTE car {a.cachedPosition} forward {a.cachedForward} speed {a.actual} wait {a.waiting} conflict {a.conflictWait} yield {a.yielding} retreat {a.retreat} kind {a.kind}");
             }
             Debug.Log("AUDIT arrival "+Labels[id]+" "+s.parked+" "+s.p);
             if(id==4)PlazaArrival();
+            var state=Random.state;
             yield return null;
+            Random.state=state;
         }
     }
     IEnumerator ContactRun(){
+        // All driving ticks below are stepped explicitly. Rendering the walk
+        // captures must not inject extra traffic ticks or shift signal phases.
+        Time.timeScale=0;Random.InitState(17091);
         Physics.SyncTransforms();ContactAudit();
         yield return WalkAudit(Application.temporaryCachePath);
+        // WalkAudit returns to B1 without a rendered frame. Run the normal
+        // garage crowd update once, so pedestrians from the walk are not
+        // left standing still in simulation for the entire driving circuit.
+        StreetLife(0);
+        // A physics tick can already be queued when the player starts.
+        // Use the same initial conditions as the full audit, once only.
+        foreach(var car in job.agents)car.t.position=car.cachedPosition=P(0,-90,0);
+        s.clock=0;
+        Random.InitState(17091);
         for(int trial=0;trial<3;trial++){
             SelectCar(0);Navigate(1);RunPilot();
             Debug.Log("AUDIT WanAn "+trial+" "+s.parked+" "+s.p);
@@ -817,6 +858,7 @@ public partial class Chengdu {
             FixedUpdate();Physics.SyncTransforms();
             if(!garage&&s.occupied.Hits(CarAt(s.p,s.yaw)))clear=false;
         }
+        if(!s.parked||!garage)Debug.LogWarning($"Mid-bay return failed at {s.p} retreat {retreat} held {s.held} queue {s.queueTime} next {s.route.FirstOrDefault()}");
         Debug.Log("AUDIT midBay "+(retreat&&clear&&s.parked&&garage)+" gap "+gap+" clear "+clear);
     }
     const int PilotBudget=7000;

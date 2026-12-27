@@ -19,6 +19,16 @@ public partial class Chengdu {
     readonly Dictionary<string,Material> palette=new Dictionary<string,Material>();
     Material Mat(string id){
         if(palette.TryGetValue(id,out var m))return m;
+        if(id=="fffffforchard"){
+            // Dedicated palette entry, with the HDRP normal and mask variants enabled.
+            m=new Material(Resources.Load<Material>("Surfaces/Pores")){name=id};
+            m.SetColor("_BaseColor",Color.white);
+            m.SetTexture("_BaseColorMap",Resources.Load<Texture2D>("Surfaces/XiaomanFruit"));
+            m.SetTexture("_NormalMap",Resources.Load<Texture2D>("Surfaces/XiaomanNormal"));
+            m.SetTexture("_MaskMap",Resources.Load<Texture2D>("Surfaces/XiaomanMask"));
+            m.SetFloat("_NormalScale",.72f);
+            palette.Add(id,m);return m;
+        }
         if(id.EndsWith("stripe")){
             m=new Material(Resources.Load<Shader>("LaneCover")){name=id};
             m.SetColor("_Ink",ColorOf(id));
@@ -34,7 +44,10 @@ public partial class Chengdu {
         }
         if(id.EndsWith("spray")){
             m=new Material(Resources.Load<Material>("Surfaces/Spray")){name=id};
-            m.SetColor("_BaseColor",id=="b96547spray"?new Color(1.24f,.52f,.36f):id=="63855aspray"?new Color(.64f,.74f,.69f):
+            if(id.StartsWith("ginkgo")){
+                m.SetTexture("_BaseColorMap",Resources.Load<Texture2D>("Surfaces/Ginkgo"));
+                m.SetColor("_BaseColor",FanTint(id));
+            }else m.SetColor("_BaseColor",id=="b96547spray"?new Color(1.24f,.52f,.36f):id=="63855aspray"?new Color(.64f,.74f,.69f):
                 id=="89a267spray"?new Color(.83f,.89f,.78f):new Color(1,1,.91f));
             palette.Add(id,m);return m;
         }
@@ -220,7 +233,7 @@ public partial class Chengdu {
         public void Rewind(){
             verts.Clear();normals.Clear();tangents.Clear();uv.Clear();trees.Clear();
             foreach(var indices in faces.Values){indices.Clear();freeIndices.Push(indices);}
-            faces.Clear();trims?.Clear();fronts?.Clear();
+            faces.Clear();trims?.Clear();fronts?.Clear();sections?.Clear();
         }
         void Surface(Vector3 p,int axis,float size){
             var tex=axis==1?new Vector2(p.x,p.z):axis==2?new Vector2(p.x,p.y):new Vector2(p.z,p.y);
@@ -242,6 +255,25 @@ public partial class Chengdu {
             float size=c=="c5bca9stone"?0:c=="728459"?17:c=="414650"?9:5;
             Surface(a,axis,size);Surface(b,axis,size);Surface(d,axis,size);Surface(e,axis,size);
             f.Add(i);f.Add(i+1);f.Add(i+2);f.Add(i+2);f.Add(i+3);f.Add(i);
+        }
+        // Only used on small closed organic meshes. Match the duplicated
+        // vertices at ring seams without welding material boundaries.
+        public void SmoothShell(){
+            var sums=new Dictionary<Vector3Int,Vector3>();
+            foreach(var indices in faces.Values){
+                sums.Clear();
+                for(int j=0;j<indices.Count;j+=6){
+                    int start=indices[j];
+                    for(int i=start;i<start+4;i++){
+                        var key=Vector3Int.RoundToInt(verts[i]*10000);
+                        sums.TryGetValue(key,out var total);sums[key]=total+normals[i];
+                    }
+                }
+                foreach(int i in indices){
+                    var n=sums[Vector3Int.RoundToInt(verts[i]*10000)];
+                    if(n.sqrMagnitude>.001f)normals[i]=n.normalized;
+                }
+            }
         }
         public void RoadLetter(Vector3 p,Vector3 x,float h,int slot){
             if(slot<0)return;
@@ -277,14 +309,15 @@ public partial class Chengdu {
             }
         }
         // Around the trunk, U=0 and 1 share a radial normal.
-        public void Bark(Vector3 a,Vector3 b,Vector3 c,Vector3 d,float u0,float u1,Vector3 n0,Vector3 n1){
+        public void Bark(Vector3 a,Vector3 b,Vector3 c,Vector3 d,float u0,float u1,
+                         Vector3 n0,Vector3 n1,Vector3 n2,Vector3 n3,float v0,float v1){
             int k=verts.Count;
             Face("bark",a,b,c,d);
             for(int i=0;i<4;i++){
-                var n=i<2?n0:n1;
-                var tangent=Vector3.Cross(n,Vector3.up).normalized;
-                uv[k+i]=new Vector2(i<2?u0:u1,verts[k+i].y*.67f);
-                normals[k+i]=Vector3.Slerp(n,normals[k+i],.22f);
+                var n=i==0?n0:i==1?n1:i==2?n2:n3;
+                var tangent=i==0||i==3?d-a:c-b;
+                uv[k+i]=new Vector2(i<2?u0:u1,i==0||i==3?v0:v1);
+                normals[k+i]=Vector3.Slerp(n,normals[k+i],.12f);
                 tangent=Vector3.ProjectOnPlane(tangent,normals[k+i]).normalized;
                 tangents[k+i]=new Vector4(tangent.x,tangent.y,tangent.z,-1);
             }
@@ -339,6 +372,15 @@ public partial class Chengdu {
         // Keep the uninterrupted silhouette and cast the large balcony
         // shadows with the shell. Window recesses and ledges are independently
         // culled by neighbourhood, and never enter cascaded shadow passes.
+        // Retain the full silhouette and shadows, but let the cameras and the
+        // directional light reject independent sections of dense city blocks.
+        Dictionary<Vector2Int,Batch> sections;
+        public Batch Section(Vector3 p){
+            sections??=new();
+            var cell=new Vector2Int(Mathf.FloorToInt(p.x/136),Mathf.FloorToInt(p.z/136));
+            if(!sections.TryGetValue(cell,out var group))sections[cell]=group=new Batch();
+            return group;
+        }
         Dictionary<Vector2Int,Batch> fronts;
         public Batch Front(Vector3 p){
             fronts??=new();
@@ -355,6 +397,8 @@ public partial class Chengdu {
         }
         public GameObject Bake(Chengdu sim,string key,Transform parent){
             var o=sim.Root(key,parent).gameObject;
+            if(sections!=null)foreach(var pair in sections)
+                pair.Value.Bake(sim,"Block "+pair.Key,o.transform);
             if(fronts!=null)foreach(var pair in fronts){
                 var skin=pair.Value.Bake(sim,"SM_Wanan_Windows "+pair.Key,o.transform);
                 skin.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;

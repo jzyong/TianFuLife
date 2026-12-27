@@ -157,9 +157,11 @@ public partial class Chengdu {
             var pole=end-f*approach+r*(edge.w*.5f+edge.Shift*side+1.1f);
             if(WaterPole(pole)||roadSurface.Hits(new Hull(pole,0,.38f,.38f))||solids.Hits(Foot(pole))||StationCourt(pole))continue;
             var trim=b.Trim(pole);float yaw=Yaw(f);var up=Vector3.up;
-            var center=pole+up*5.65f-r*2.31f;
+            // Keep advance signs visible below the ginkgo canopy.
+            float reach=edge.name=="交子大道"?4.9f:2.31f;
+            var center=pole+up*5.65f-r*reach;
             trim.Box("79858bmetal",pole+up*3.28f,P(.15f,6.56f,.15f),yaw);
-            trim.Box("79858bmetal",center+up*.44f,P(5.02f,.115f,.116f),yaw);
+            trim.Box("79858bmetal",center+up*.44f+r*((reach-2.31f)*.5f),P(2.71f+reach,.115f,.116f),yaw);
             void Board(Vector3 at,float w,float h,string color)=>trim.Box(color,at,P(w,h,.065f),yaw);
             Board(center-f*.115f,4.65f,1.68f,"edf5ee");
             Board(center-f*.155f,4.55f,1.57f,"115489");

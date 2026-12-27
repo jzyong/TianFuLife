@@ -156,7 +156,7 @@ public partial class Chengdu {
         }
         for(int a=-1;a<=1;a+=2){
             var q=Junction-Approach*54+Right(Approach)*a*7.66f;
-            Planting(b,q,Approach,221,1.28f);
+            Planting(b.Section(q),q,Approach,221,1.28f);
         }
     }
 }

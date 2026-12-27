@@ -5,16 +5,20 @@ public partial class Chengdu {
     readonly Grid lowFurniture=new Grid();
     readonly Hull[] restStops=new Hull[4];
     readonly Hull[] gardenSeats=new Hull[4];
-    readonly Hull[] financeSeats=new Hull[2];
+    readonly Hull[] financeSeats=new Hull[3];
     int financeSeatStart=>restStops.Length+gardenSeats.Length;
-    int terraceStart=>financeSeatStart+financeSeats.Length;
-    Hull SeatAt(int i)=>i>=terraceStart?rooftop.seats[i-terraceStart]:i<restStops.Length?restStops[i]:i<financeSeatStart?gardenSeats[i-restStops.Length]:financeSeats[i-financeSeatStart];
+    int strandSeatStart=>financeSeatStart+financeSeats.Length;
+    int waterfrontStart=>strandSeatStart+riverSeats.Length;
+    int terraceStart=>waterfrontStart+watersideSeats.Length;
+    Hull SeatAt(int i)=>i>=terraceStart?rooftop.seats[i-terraceStart]:i<restStops.Length?restStops[i]:i<financeSeatStart?gardenSeats[i-restStops.Length]:i<strandSeatStart?financeSeats[i-financeSeatStart]:i<waterfrontStart?riverSeats[i-strandSeatStart]:watersideSeats[i-waterfrontStart];
     int NearbyBench(){
         if(footBelow||park)return -1;
         bool garden=(foot-playOrigin).sqrMagnitude<34*34;
-        bool plaza=Flat(foot-financeSeats[0].p).sqrMagnitude<12*12&&foot.z>9800;
-        if(rooftop==null&&!garden&&!plaza&&(foot-Interchange).sqrMagnitude>49*49)return -1;
-        var seats=rooftop!=null?rooftop.seats:plaza?financeSeats:garden?gardenSeats:restStops;
+        bool plaza=ReadingDeck(foot)||Flat(foot-financeSeats[0].p).sqrMagnitude<12*12&&foot.z>9800;
+        bool strand=Flat(foot-reedOrigin).sqrMagnitude<12*12&&foot.y<.18f;
+        bool quay=foot.z>7440&&foot.z<7820&&foot.x< -1490&&foot.x> -1810&&foot.y<.18f;
+        if(rooftop==null&&!quay&&!strand&&!garden&&!plaza&&(foot-Interchange).sqrMagnitude>49*49)return -1;
+        var seats=rooftop!=null?rooftop.seats:quay?watersideSeats:strand?riverSeats:plaza?financeSeats:garden?gardenSeats:restStops;
         for(int i=0;i<seats.Length;i++){
             var seat=seats[i];
             bool Close(Vector3 p,float x,float z){
@@ -22,7 +26,7 @@ public partial class Chengdu {
                 float along=Vector3.Dot(v,seat.f);
                 return along>.41f&&along<z&&Mathf.Abs(Vector3.Dot(v,seat.r))<x;
             }
-            if(Close(foot,1.3f,2.13f)&&Close(partner,1.82f,3.35f))return i+(rooftop!=null?terraceStart:plaza?financeSeatStart:garden?restStops.Length:0);
+            if(Close(foot,1.3f,2.13f)&&Close(partner,1.82f,3.35f))return i+(rooftop!=null?terraceStart:quay?waterfrontStart:strand?strandSeatStart:plaza?financeSeatStart:garden?restStops.Length:0);
         }
         return -1;
     }

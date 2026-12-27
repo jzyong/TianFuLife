@@ -71,7 +71,7 @@ public partial class Chengdu {
         water.SetFloat("_Smoothness",.924f);
     }
     void ReadRiver(HashSet<string> flooded){
-        RiverLight();
+        RiverLight();StrandLayout();
         Vector3[] top=null,low=null;
         foreach(var r in Rows("Jinjiang")){
             if(r[0]=="Main"){top=r[1].Split(';').Select(Point).ToArray();continue;}
@@ -150,6 +150,8 @@ public partial class Chengdu {
         float wave=Mathf.Sin(a.x*.83f+a.z*.527f);
         if(wave>.04f&&(a-b).sqrMagnitude>22)Tree(batch,mid+land*(3.6f+wave*2),.77f+.61f*wave);
         if(batch==null)return;
+        if(InReach(mid)){ReedMargin(batch,a,b);return;}
+        if(mid.x< -1700&&mid.x> -1785&&mid.z>7140&&mid.z<7310){ReedMargin(batch,a,b,true);return;}
         batch.Strip("6b8061",a-f*.3f,b+f*.3f,1.36f,.032f);
         batch.Strip("a6967b",a-land*.52f-f*.2f,b-land*.52f+f*.2f,.52f,.046f);
         if((mid-XZ(-1592,7384)).sqrMagnitude<310*310){

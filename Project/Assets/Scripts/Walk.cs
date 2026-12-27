@@ -18,6 +18,14 @@ public partial class Chengdu {
             visible=show;
             foreach(var r in renderers)r.enabled=show;
         }
+        public void SplitLod(bool compact){
+            // The far face has matching blink/smile shapes. Avoid showing
+            // the portrait groom for a single frame as a walker crosses a lens.
+            var group=root.GetComponentInChildren<LODGroup>(true);
+            if(group)group.ForceLOD(compact?1:-1);
+            foreach(var r in renderers)if(r is SkinnedMeshRenderer skin&&skin.sharedMesh.lodCount>1)
+                skin.forceMeshLod=(short)(compact?skin.sharedMesh.lodCount-1:0);
+        }
         public Walker(Chengdu game,bool kid){
             root=game.Root(kid?"Xiao on foot":"Lin on foot");
             var model=game.Model(root,kid?"XiaoWalk":"LinWalk",Vector3.zero);
@@ -133,11 +141,11 @@ public partial class Chengdu {
             var candidate=s.p+Q(s.yaw)*P(i%2==0?-1.58f:1.58f,0,.2f-i/2*.67f);
             candidate.y=WalkingHeight(candidate,garage);
             if(!CanStand(candidate,garage)||!PairSpace(candidate,out var second))continue;
-            walking=true;eyes=false;cameraArm=-1;stairOffset=shoulderOffset=0;footVelocity=Vector3.zero;foot=candidate;footBelow=garage;
+            storyTime=-1;storyLift=0;walking=true;eyes=false;cameraArm=-1;stairOffset=shoulderOffset=0;footVelocity=Vector3.zero;foot=candidate;footBelow=garage;
             walkYaw=lookYaw=s.yaw;lookPitch=12;stride=walkPhase=0;inputStep=Vector3.zero;
             TakeWheel();s.parked=false;s.view=0;s.speed=0;
             s.chassis.sideSpeed=s.chassis.yawRate=0;throttle=turn=0;brake=false;
-            noteEnd=0;Sync();glass.gameObject.SetActive(true);StartPair(mode!=0,second);if(IslandBay())SetIslandTrail();return;
+            noteEnd=0;Sync();glass.gameObject.SetActive(true);StartPair(mode!=0,second);if(IslandBay())SetIslandTrail();else if(CreekBay())SetCreekTrail();return;
         }
         Tell("两侧空间不足，请移动车辆");
     }
@@ -155,7 +163,7 @@ public partial class Chengdu {
         Cursor.visible=!locked;
     }
     void OnApplicationFocus(bool focus){
-        if(!walking)return;
+        if(!walking||lobby||InLocal||flying)return;
         if(!focus){
             if(menu==OrchardMenu)LeaveStall();
             menu=4;inputStep=footVelocity=Vector3.zero;
@@ -178,14 +186,14 @@ public partial class Chengdu {
         WalkCursor();
         Spot(Input.GetKey(KeyCode.V)&&menu==0&&Application.isFocused,Input.mouseScrollDelta.y);
         if(menu!=0||!Application.isFocused){inputStep=Vector3.zero;return;}
-        if(Input.GetKeyDown(KeyCode.E)&&!spotting){if(!Browse()&&!TryLift()&&!riding&&!StartTour()&&!StartSlide()&&!TakeSeat())Board();return;}
+        if((solo.action||Input.GetKeyDown(KeyCode.E))&&!spotting){if(!ChangeSeaScreen()&&!ReadTale()&&!Browse()&&!TryLift()&&!riding&&!StartTour()&&!StartSlide()&&!TakeSeat())Board();return;}
         if(Input.GetKeyDown(KeyCode.R)){
             EndPair();SelectCar(0);return;
         }
         if(Input.GetKeyDown(KeyCode.L))ToggleTerrace();
         if(Input.GetKeyDown(KeyCode.N))ToggleTerrace(true);
         if(Input.GetKeyDown(KeyCode.F)&&!riding&&rooftop==null&&ridingLift==null)CycleGarden();
-        if(Input.GetKeyDown(KeyCode.T))Dress(!walkKid);
+        if(solo.swap||Input.GetKeyDown(KeyCode.T))Dress(!walkKid);
         if(Input.GetKeyDown(KeyCode.B)&&ridingLift==null&&!touring&&!riding)ChangeFormation();
         if(Input.GetKeyDown(KeyCode.Q)&&ridingLift==null&&!eyes)shoulder=shoulder==0?1:shoulder==1?-1:0;
         if(Input.GetKeyDown(KeyCode.C)&&!spotting&&ridingLift==null){cameraArm=-1;eyes=!eyes;avatar.Visible(!eyes);if(riding)RideLook();}
@@ -201,10 +209,14 @@ public partial class Chengdu {
         if(spotting){inputStep=Vector3.zero;return;}
         footZoom=Mathf.Clamp(footZoom-Input.mouseScrollDelta.y*.22f,PortraitDistance,5.4f);
         var move=XZ(Axis(KeyCode.D,KeyCode.A,KeyCode.D,KeyCode.A),Axis(KeyCode.W,KeyCode.S,KeyCode.UpArrow,KeyCode.DownArrow));
-        inputStep=Q(lookYaw)*move.normalized*(Input.GetKey(KeyCode.LeftShift)?3.45f:1.68f)*(walkKid?.8f:1);
+        lookYaw+=solo.look.x*120*Time.deltaTime;
+        lookPitch=Mathf.Clamp(lookPitch-solo.look.y*90*Time.deltaTime,-32,68);
+        if(move==Vector3.zero)move=XZ(solo.move.x,solo.move.y);
+        inputStep=Q(lookYaw)*Vector3.ClampMagnitude(move,1)*((Input.GetKey(KeyCode.LeftShift)||solo.run)?3.45f:1.68f)*(walkKid?.8f:1);
     }
     void WalkTick(float dt){
         if(holdPortraitPose)return;
+        StoryTick(dt);
         if(ridingLift!=null){LiftTick(dt);return;}
         if(touring){TourTick(dt);return;}
         if(riding){RideTick(dt);return;}
@@ -321,6 +333,7 @@ public partial class Chengdu {
             pivot=Vector3.Lerp(pivot,SeatAt(seatSite).p,weight);
             target=Mathf.Lerp(target,.98f,weight);
         }
+        if(storyLift>0)target=Mathf.Lerp(target,2.01f,storyLift*(1-close));
         var focus=pivot+Vector3.up*(target+stairOffset*(1-close));
         if(riding&&!walkKid&&close<1){
             // Wide two-shot, still orbiting freely with the mouse.

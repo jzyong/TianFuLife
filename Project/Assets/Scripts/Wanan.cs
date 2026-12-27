@@ -235,7 +235,12 @@ public partial class Chengdu {
         Box("21519c",-72.94f,1.21f,0,.43f,.55f,.41f);
         Box("22ff83!",-72.71f,1.32f,0,.044f,.08f,.23f);
         for(int j=0;j<7;j++)Box("eeeeea",-80-j*1.91f,.039f,0,1.17f,.012f,.15f);
-        EntranceDetails(b,t);CrossStreet(b,t);TransferJunction(b,t);
+        EntranceDetails(b,t);
+        var crossing=new Batch();
+        CrossStreet(crossing,t);TransferJunction(crossing,t);
+        courtyard.AddRange(crossing.trees);
+        crossing.Bake(this,"万东 · 换乘路口",t);
+        b=b.Section(Junction);
         var f=Approach;var r=Right(f);
         // Mask through-lines within the two carriageways before marking pedestrian space.
         b.Strip("414650",XZ(-182,167.2f),XZ(-182,187.4f),29,.055f);

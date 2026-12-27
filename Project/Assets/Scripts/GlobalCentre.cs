@@ -47,16 +47,25 @@ public partial class Chengdu {
             }
             return coords[end];
         }
+        // Local coordinates follow the mapped podium. Only the upper shell
+        // flares outward. Keep the east crest higher than the glazed dome.
         float Crest(float u,float v){
-            float z=Mathf.Abs(2*v-1),x=Mathf.Abs(2*u-1);
-            return height-7*x*x-40*Mathf.Pow(Mathf.Sin(z*2.43f),2)+12*Mathf.Pow(z,6)*x*x;
+            float z=Mathf.Abs(2*v-1);
+            float wave=Mathf.Sin(z*1.97f);
+            float main=height-.1f-33*wave*wave+8*Mathf.Pow(z,6);
+            float edge=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.67f,1,u));
+            return main+edge*(22.1f-4*wave*wave);
+        }
+        Vector3 Wing(Vector3 p){
+            float t=Mathf.SmoothStep(0,1,(p.x-50)/177);
+            return centreFrame*XZ(0,Mathf.Sign(p.z)*36*t*Mathf.SmoothStep(0,1,(Mathf.Abs(p.z)-119)/158));
         }
         Vector3 Roof(float u,float v){
             var a=Vector3.Lerp(Edge(3,1-v),Edge(1,v),u);
             var b=Vector3.Lerp(Edge(0,u),Edge(2,1-u),v);
             var c=Vector3.Lerp(Vector3.Lerp(coords[0],coords[10],u),Vector3.Lerp(coords[28],coords[21],u),v);
             var s=a+b-c;
-            return CentrePoint(s.x,Crest(u,v),s.z);
+            return CentrePoint(s.x,Crest(u,v),s.z)+Wing(s);
         }
         const string enamel="e4e8e4",silver="b6c4c6",shade="344850",steel="617984";
         var roof=new Batch();
@@ -67,11 +76,18 @@ public partial class Chengdu {
             var a=patch[i,j];var b=patch[i,j+1];var c=patch[i+1,j+1];var d=patch[i+1,j];
             bool sky=Mathf.Abs(i+.5f-nx*.5f)<15&&Mathf.Abs(j+.5f-nz*.5f)<atrium/11;
             roof.Face(sky?((i+j)%3==0?"5d828fpane":"486c7dpane"):i%5==0?silver:enamel,a,b,c,d);
-            if(!sky)continue;
+            if(!sky){
+                if(i%2==0){
+                    var up=Vector3.up*.136f;
+                    roof.Face(silver,a+up,b+up,Vector3.Lerp(b,c,.025f)+up,Vector3.Lerp(a,d,.025f)+up);
+                }
+                continue;
+            }
             Vector3 rise=Vector3.up*.19f;
             roof.Face(silver,a+rise,b+rise,Vector3.Lerp(b,c,.052f)+rise,Vector3.Lerp(a,d,.052f)+rise);
             roof.Face(silver,a+rise,Vector3.Lerp(a,b,.063f)+rise,Vector3.Lerp(d,c,.063f)+rise,d+rise);
         }
+        Debug.Log($"TIDE east {patch[nx,nz/2].y:F1} dome {patch[nx/2,nz/2].y:F1}");
         roof.Bake(this,"环球中心 · 波浪屋面",city);
         for(int side=0;side<4;side++){
             var wall=new Batch();
@@ -82,25 +98,52 @@ public partial class Chengdu {
                 Vector3 Lip(float k)=>side==0?Roof(k,0):side==1?Roof(1,k):side==2?Roof(1-k,1):Roof(0,1-k);
                 var a=Lip(t);var b=Lip(t1);
                 var face=Right(Flat(b-a));
+
+                var da=Wing(Edge(side,t));var db=Wing(Edge(side,t1));
                 float arch=side%2==1?Mathf.Exp(-Mathf.Pow((t-.5f)*5,2)):0;
                 Vector3 At(float u,float y,float projection){
                     var p=Vector3.Lerp(a,b,u);
                     float fraction=y/p.y;
                     // Inclined curtain wall, shallow bow under the projecting eave.
-                    return Flat(p)+Vector3.up*y+outward*(projection-3.6f*fraction+1.7f*Mathf.Sin(fraction*Mathf.PI)*arch);
+                    var flare=Vector3.Lerp(da,db,u);
+                    float lean=Mathf.InverseLerp(29,p.y-11,y);
+                    return Flat(p)-flare*(1-lean)+Vector3.up*y+
+                        outward*(projection-1.6f*fraction+1.12f*Mathf.Sin(fraction*Mathf.PI)*arch);
                 }
                 void Panel(string id,float bottom,float top,float offset,float left=0,float right=1){
                     wall.Face(id,At(left,bottom,offset),At(left,top,offset),At(right,top,offset),At(right,bottom,offset));
                 }
+                // Mitre both ends so adjacent eave bands share their corner.
+                var edgeA=outward+(i==0?Q(90)*outward:Vector3.zero);
+                var edgeB=outward+(i==count-1?Q(-90)*outward:Vector3.zero);
                 void Band(string id,float h,float h1,float depth,float depth1){
-                    wall.Face(id,a+Vector3.up*h+outward*depth,a+Vector3.up*h1+outward*depth1,
-                        b+Vector3.up*h1+outward*depth1,b+Vector3.up*h+outward*depth);
+                    wall.Face(id,a+Vector3.up*h+edgeA*depth,a+Vector3.up*h1+edgeA*depth1,
+                        b+Vector3.up*h1+edgeB*depth1,b+Vector3.up*h+edgeB*depth);
                 }
-                Band(shade,-4,-2.8f,-4.3f,1.6f);
-                Band(silver,-2.8f,-2.51f,1.6f,3.1f);
-                Band(enamel,-2.51f,-.22f,3.1f,3.45f);
-                Band(enamel,-.22f,0,3.45f,0);
-                float cap=Mathf.Max(a.y,b.y)-2.98f;
+                // Stacked pale fascia and recessed shadow gaps return around
+                // each end. End walls meet at a common extended eave corner.
+                for(int k=0;k<5;k++){
+                    float y=-2.46f*k;
+                    Band(enamel,y-1.72f,y,3.5f-k*.38f,3.82f-k*.38f);
+                    Band(k==1||k==4?bridgeBlue:steel,y-2.46f,y-1.72f,3.12f-k*.38f,3.5f-k*.38f);
+                }
+                Band(enamel,0,0,0,3.82f);
+                Band(shade,-12.3f,-12.3f,1.6f,-2.6f);
+                if(i==0){
+                    for(int k=0;k<18;k++){
+                        float y=(a.y-11)*k/18,y1=(a.y-11)*(k+1)/18;
+                        var p=At(0,y,.19f);var q=At(0,y1,.19f);
+                        var edge=Q(90)*outward;
+                        var d0=(edge-outward)*(.19f-1.6f*y/a.y);
+                        var d1=(edge-outward)*(.19f-1.6f*y1/a.y);
+                        wall.Face(steel,p+d0-edge*.52f,q+d1-edge*.52f,q-outward*.52f,p-outward*.52f);
+                    }
+                }
+                float cap=Mathf.Max(a.y,b.y)-9.2f;
+                if(side==1){
+                    EastCurtain(wall,i,cap,At);
+                    continue;
+                }
                 for(int floor=0;floor<26;floor++){
                     float y=floor*3.8f;
                     if(y>=cap)break;
@@ -118,7 +161,7 @@ public partial class Chengdu {
                     Panel(i%5==0?silver:steel,y,h,.157f,0,i%5==0?.069f:.036f);
                 }
                 if(i%4==0){
-                    var p=Flat(a)+face*.15f;
+                    var p=Flat(a)-da+face*.15f;
                     wall.Box(silver,p+Vector3.up*8.45f,P(.64f,16.9f,.79f),Yaw(face));
                     wall.Box(shade,p+Vector3.up*.66f,P(.87f,1.32f,.98f),Yaw(face));
                 }
@@ -137,31 +180,8 @@ public partial class Chengdu {
         Box("9a9d97",350,.003f,0,323,.012f,551);
         for(int j=-33;j<=33;j++)Box("707579",351,.012f,j*8,316,.004f,.15f);
         for(int j=0;j<33;j++)Box("707579",229+j*8,.012f,0,.16f,.004f,541);
-        for(int j=-2;j<=2;j++){
-            float span=134-11*j;
-            Box("354b54",218,10+j*1.2f,0,14,.59f,span);
-            Box("dbe2e4",225.2f,10+j*1.2f,0,1,.69f,span);
-            Box("8e9eaa",226.2f-j*.5f,10.32f+j*1.2f,0,3,.14f,span);
-        }
-        for(int j=-5;j<=5;j++){
-            Box("afbdc0",223,4,j*14,.92f,8,.92f);Obstacle(223,j*14,.97f,.97f);
-            if(j==5)continue;
-            float z=j*14+7;
-            Box("162f3bpane",213,3.57f,z,2.2f,7.14f,13.91f);Obstacle(213,z,2.3f,14);
-            for(int l=-3;l<=3;l++){
-                Box("a8b8bc",214.24f,3.23f,z+1.85f*l,.18f,6.46f,.12f);
-                Box("facd82!",214.37f,5.8f,z+1.85f*l,.094f,.085f,1.7f);
-            }
-            Box("e4e5de",214.24f,3.72f,z,.24f,.22f,13.85f);
-        }
         PlazaGround(b,data);
-        foreach(var row in data.Where(r=>r[0]=="Title"||r[0]=="Retail"||r[0]=="Latin")){
-            bool main=row[0]=="Title";
-            var tri=row[1].Split(';').Select(Point).ToArray();
-            Vector3 Glyph(int k,float depth)=>CentrePoint(215.2f+depth,tri[k].z,tri[k].x);
-            b.Face(main?"f0bd59":"ead39c",Glyph(0,.72f),Glyph(1,.72f),Glyph(2,.72f),Glyph(2,.72f));
-            b.Face("433f36",Glyph(0,0)-Vector3.up*.34f,Glyph(1,0)-Vector3.up*.34f,Glyph(2,0)-Vector3.up*.34f,Glyph(2,0)-Vector3.up*.34f);
-        }
+        SeaEntrance(b,data);
         for(int side=-1;side<=1;side+=2){
             for(int row=0;row<2;row++)for(int i=0;i<11;i++){
                 float x=245+row*28,z=side*(47+i*20);
@@ -175,9 +195,9 @@ public partial class Chengdu {
                 Box("93765c",x+2.54f,.45f,z,.58f,.16f,6.8f);
             }
             for(int j=0;j<6;j++){
-                float z=side*(18+j*4);
-                Box("bdc9c9",247,6.7f,z,.142f,13.4f,.142f);Obstacle(247,z,.22f,.22f);
-                Box("586066",247,.34f,z,.67f,.68f,.67f);
+                float z=side*(53+j*4);
+                Box("bdc9c9",239,6.7f,z,.142f,13.4f,.142f);Obstacle(239,z,.67f,.67f);
+                Box("586066",239,.34f,z,.67f,.68f,.67f);
             }
         }
         plazaTrees.AddRange(b.trees);

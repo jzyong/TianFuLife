@@ -136,19 +136,30 @@ public partial class Chengdu {
         rpmNeedle=Needle(-.312f);speedNeedle=Needle(-.505f);
         tail=body.Find("RiverSUV/TailLED").GetComponentsInChildren<Renderer>(true);
         brakeLight=new MaterialPropertyBlock();
+    }
+    // HDRP spot intensity is candela. Grazing incidence and inverse square
+    // falloff make a horizontal beam ineffective on the pavement.
+    void FitBeams(Transform mount,Light[] pair,float nose,float height){
         for(int i=0;i<2;i++){
-            var lens=Root("Low beam",body);
-            lens.localPosition=P(i==0?-.674f:.674f,.78f,2.407f);
-            lens.localRotation=Quaternion.Euler(5,i==0?-3:3,0);
-            var l=lamps[i]=lens.gameObject.AddComponent<Light>();l.type=LightType.Spot;
+            var lens=Root("Low beam",mount);
+            lens.localPosition=P(i==0?-.674f:.674f,height,nose);
+            lens.localRotation=Quaternion.Euler(3,i==0?-3:3,0);
+            var l=pair[i]=lens.gameObject.AddComponent<Light>();
+            l.type=LightType.Spot;
             lens.gameObject.AddComponent<HDAdditionalLightData>();
-            l.range=26;l.spotAngle=51;l.innerSpotAngle=24;l.intensity=7200;
-            l.color=new Color(.89f,.95f,1);
+            l.range=54;l.spotAngle=31;l.innerSpotAngle=17;
+            l.color=new Color(1,.958f,.87f);
+        }
+    }
+    void AimBeams(Light[] pair,bool enabled,bool indoors){
+        foreach(var l in pair)if(l){
+            l.enabled=enabled;
+            l.intensity=indoors?18000:s.sky==3?1650000:45000;
         }
     }
     void UpdateInterior(){
         TripDisplay();
-        foreach(var l in lamps)l.enabled=garage||s.lamps||s.sky!=0;
+
         if(!inspecting){adult.Animate(s.clock,mode==0,s.steer);boy.Animate(s.clock,mode!=0,s.steer);}
         float angle=-s.steer*48;
         var rot=Quaternion.AngleAxis(angle,P(0,-.32f,.95f));

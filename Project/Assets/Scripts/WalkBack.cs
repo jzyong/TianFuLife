@@ -36,6 +36,7 @@ public partial class Chengdu {
     }
     void ToggleReturn(){
         if(!walking||footsteps.Count==0)return;
+        if(CreekBay()||GinkgoBay())gardenGuide=0;
         if(Returning){
             footsteps.RemoveRange(returnIndex+1,footsteps.Count-1-returnIndex);
             returnIndex=-1;TraceStep();

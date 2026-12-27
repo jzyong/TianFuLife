@@ -63,6 +63,8 @@ public partial class Chengdu {
             for(int k=0;k<3;k++)Box("88919a",0,.623f+k*.031f,2.197f,.725f,.012f,.008f);
             model=b.Bake(this,"Saloon",null);model.SetActive(false);saloons.Add(paint,model);
         }
-        var o=Instantiate(model,parent,false);o.transform.localPosition=pos;o.transform.localRotation=Q(yaw);o.SetActive(true);
+        var o=Instantiate(model,parent,false);o.transform.localPosition=pos;o.transform.localRotation=Q(yaw);
+        if(pos.y< -3)o.layer=GarageCarLayer;
+        o.SetActive(true);
     }
 }

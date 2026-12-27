@@ -1,6 +1,7 @@
 """Compare motion-compensated paint contrast from the uncompressed HDRP player."""
 from pathlib import Path
 import re
+import sys
 import numpy as np
 
 def sample(path,road):
@@ -62,7 +63,9 @@ def validate(root,scene,*checks):
 
 
 if __name__=="__main__":
-    base=Path(__file__).resolve().parents[1]/"Reports/pigment"
+    reports=Path(__file__).resolve().parents[1]/"Reports"
+    base=reports/(sys.argv[1] if len(sys.argv)>1 else "pigment")
+    before=reports/"pigment"/"before"
     validate(base,"joint",r"^INK joints [1-9]\d* reversed \d+ breaks 0$",r"^INK COMPLETE")
     validate(base,"trips",r"^TRIP starts 13 pairs 13",r"^TRIP pass .*blocked True clear True .*returned True error 0\.00",
              r"^TRIP speed .*warning True",r"^TRIP fleet 5",r"^AUDIT market visits 4 barriers 4 cameras 4 return True")
@@ -77,14 +80,14 @@ if __name__=="__main__":
         now=sample(base/"joint",road)
         if not np.all(np.isfinite(now)) or now[:,1].min()<10:
             raise ValueError("Missing paint signal")
-        if not (base/"before").is_dir():
+        if not before.is_dir():
             print("No legacy raw capture, skipping comparison. Current metrics:",now)
             continue
         csv=road+".csv"
-        if not np.allclose(np.loadtxt(base/"before"/csv,delimiter=",",skiprows=1),
+        if not np.allclose(np.loadtxt(before/csv,delimiter=",",skiprows=1),
                            np.loadtxt(base/"joint"/csv,delimiter=",",skiprows=1),rtol=0,atol=.02):
             raise ValueError("Camera trajectories differ")
-        ref=sample(base/"before",road)
+        ref=sample(before,road)
         for name,a,b in zip(("near dash","near edge","far dash","far edge"),ref,now):
             print("%s  %.3f -> %.3f (%+.1f%%) mean %.1f -> %.1f  stopped %.3f -> %.3f"%
                   (name,a[0],b[0],100*(b[0]/a[0]-1),a[1],b[1],a[2],b[2]))

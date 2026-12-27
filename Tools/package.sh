@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 case "${1:-v8}" in
     v8) source_dir=Builds; outdir=Builds/v8; report=Reports ;;
     drive9) source_dir=Builds/drive9; outdir=$source_dir; report=Reports/drive9 ;;
-    streets|rivers|garden|quay|transfer|market|arbor|folio|crossing|sprout|isle|sky|hall|twins|stroll|terrace|peaks|bays|rise|roam|orchard|pigment) source_dir=Builds/$1; outdir=$source_dir; report=Reports/$1 ;;
-    *) echo "usage: $0 [v8|drive9|streets|rivers|garden|quay|transfer|market|arbor|folio|crossing|sprout|isle|sky|hall|twins|stroll|terrace|peaks|bays|rise|roam|orchard|pigment]" >&2; exit 2 ;;
+    streets|rivers|garden|quay|transfer|market|arbor|folio|crossing|sprout|isle|sky|hall|twins|stroll|terrace|peaks|bays|rise|roam|orchard|pigment|academy|crosswalk|reed|fubin|peakview|ginkgo|crown|localplay|park60) source_dir=Builds/$1; outdir=$source_dir; report=Reports/$1 ;;
+    *) echo "usage: $0 [v8|drive9|streets|rivers|garden|quay|transfer|market|arbor|folio|crossing|sprout|isle|sky|hall|twins|stroll|terrace|peaks|bays|rise|roam|orchard|pigment|academy|crosswalk|reed|fubin|peakview|ginkgo|crown|localplay|park60]" >&2; exit 2 ;;
 esac
 mkdir -p "$outdir"
 stage="$(mktemp -d "$PWD/$outdir/.staging.XXXXXX")"
@@ -19,7 +19,16 @@ for platform in Mac Windows; do
     # Each release inherits earlier guides and map datasets.
     include_guide() {
         local folder="$report"
-        if [[ $report == Reports/pigment && $1 != PIGMENT ]]; then folder=Reports/orchard; fi
+        if [[ $folder == Reports/park60 && $1 != PARK60 ]]; then folder=Reports/localplay; fi
+        if [[ $folder == Reports/localplay && $1 != LOCALPLAY ]]; then folder=Reports/crown; fi
+        if [[ $folder == Reports/crown && $1 != CROWN ]]; then folder=Reports/ginkgo; fi
+        if [[ $folder == Reports/ginkgo && $1 != GINKGO ]]; then folder=Reports/peakview; fi
+        if [[ $folder == Reports/peakview && $1 != PEAKVIEW ]]; then folder=Reports/fubin; fi
+        if [[ $folder == Reports/fubin && $1 != FUBIN ]]; then folder=Reports/reed; fi
+        if [[ $folder == Reports/reed && $1 != REED ]]; then folder=Reports/crosswalk; fi
+        if [[ $folder == Reports/crosswalk && $1 != CROSSWALK ]]; then folder=Reports/academy; fi
+        if [[ $folder == Reports/academy && $1 != ACADEMY ]]; then folder=Reports/pigment; fi
+        if [[ $folder == Reports/pigment && $1 != PIGMENT ]]; then folder=Reports/orchard; fi
         cp "$folder/$1.md" "$out/"
         if [[ -n ${2:-} ]]; then cp "Project/Assets/Resources/$2.txt" "$out/MapData/"; fi
     }
@@ -53,6 +62,15 @@ rise RISE
 roam ROAM
 orchard ORCHARD
 pigment PIGMENT
+academy ACADEMY
+crosswalk CROSSWALK
+reed REED
+fubin FUBIN Fubin
+peakview PEAKVIEW Century
+ginkgo GINKGO
+crown CROWN
+localplay LOCALPLAY
+park60 PARK60
 GUIDES
     fi
     if [ "$platform" = Mac ]; then

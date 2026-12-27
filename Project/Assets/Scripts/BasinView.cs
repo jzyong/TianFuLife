@@ -20,9 +20,9 @@ public partial class Chengdu {
             point=p;width=w;depth=d;height=h;angle=a;outside=outer;
         }
     }
-    void RecordBlock(Vector3 p,float w,float d,float h,float yaw,bool outer=false){
+    void RecordBlock(Vector3 p,float w,float d,float h,float yaw,bool outer=false,bool map=true){
         if(h< (outer?17:8)||w<4||d<4)return;
-        if(!outer)mapBlocks.Add(new Hull(p,yaw,w*.5f,d*.5f));
+        if(!outer&&map)mapBlocks.Add(new Hull(p,yaw,w*.5f,d*.5f));
         var cell=Index(p*.25f);
         if(!districts.TryGetValue(cell,out var batch))districts.Add(cell,batch=new());
         batch.Add(new Backdrop(p,w,d,h,yaw,outer));

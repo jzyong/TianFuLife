@@ -56,6 +56,8 @@ public partial class Chengdu {
         }
         if(b==null)yield break;
         var front=b.Front(p);
+        // Tree and obstacle registration above belongs to the streaming tile.
+        b=b.Section(p);
         Mass(stone,0,h*.5f,0,w,h,d-2.54f);
         Mass(plinth,0,entry*.5f,0,w+.02f,entry,d-.06f);
         Mass(contrast,0,h+.06f,0,w+.42f,.38f,d+.48f);

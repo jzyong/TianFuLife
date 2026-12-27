@@ -64,7 +64,7 @@ public partial class Chengdu {
     void OnDestroy(){
         if(chart)Destroy(chart);
         if(miniMap)Destroy(miniMap);
-        ReleaseTwinLights();
+        ReleaseTwinLights();ReleaseSea();
         if(apartmentSheet){apartmentSheet.Release();Destroy(apartmentSheet);}
         if(panePainter)Destroy(panePainter);
         if(shoal)Destroy(shoal);

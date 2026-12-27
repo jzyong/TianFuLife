@@ -27,7 +27,14 @@ public partial class Chengdu {
     static readonly Vector3[] courtExit={XZ(-18,58.28f),XZ(-18,53.51f),XZ(-22,51)};
     bool HomeBay()=>walking&&!park&&garage&&(s.p-P(20.5f,-4,6.8f)).sqrMagnitude<.16f;
     void CycleGarden(){
-        if(!HomeBay()&&!IslandBay())return;
+        if(!HomeBay()&&!IslandBay()&&!CreekBay()&&!GinkgoBay())return;
+        if(GinkgoBay()&&leafBack==null){
+            leafBack=(Vector3[])leafRoute.Clone();System.Array.Reverse(leafBack);
+        }
+        if(CreekBay()||GinkgoBay()){
+            if(Returning)ToggleReturn();
+            mapDirty=true;lastMapCount=-1;
+        }
         gardenGuide=gardenGuide>=3?0:(gardenGuide+1)%3;
     }
     float GardenDistance(out Vector3 towards,out string step){
@@ -55,6 +62,8 @@ public partial class Chengdu {
         return distance;
     }
     void GardenCompass(){
+        if(GinkgoBay()){LeafCompass();return;}
+        if(CreekBay()){CreekCompass();return;}
         if(IslandBay()){IslandCompass();return;}
         if(!HomeBay()||riding||seatProgress>0||foot.x< -81||foot.x>52||Mathf.Abs(foot.z)>84)return;
         if(gardenGuide==0){

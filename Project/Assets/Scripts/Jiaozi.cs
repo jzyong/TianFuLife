@@ -130,9 +130,8 @@ public partial class Chengdu {
                 var at=centre-toward*3.08f+right*(width*.25f);
                 b.RoadPaint("eeeee5",at-right*stop*.5f,at+right*stop*.5f,.38f,.052f);
             }
-            Zebra(XZ(-3320.45f,10020.83f),Vector3.right,21.45f,8.43f);
-            Zebra(XZ(-3308.64f,10039.83f),Vector3.back,17.33f,5.53f);
-            Zebra(XZ(-3307.14f,10006.07f),Vector3.forward,17.33f,5.53f);
+            foreach(var crossing in financeZebras)
+                Zebra(crossing.centre,crossing.axis,crossing.span,crossing.stop);
         }
         FinancePlaza(b);
         for(int k=-1;k<=1;k+=2)for(int j=0;j<8;j++){

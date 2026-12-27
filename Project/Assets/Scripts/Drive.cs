@@ -49,9 +49,21 @@ public partial class Chengdu {
         publicParking=Rows("Parking").Select(r=>Point(r[0])).ToArray();
         AudioSetup();ReadCity();SetupExtras();Switch(0);Quality(1);
         string[] args=Environment.GetCommandLineArgs();int test=Array.IndexOf(args,"-audit");
+        int parkBench=Array.IndexOf(args,"-parkbench");
+        if(parkBench>=0&&parkBench+1<args.Length){StartCoroutine(ParkBench(args[parkBench+1],Array.IndexOf(args,"-parkprobe")>=0));return;}
+        int localTest=Array.IndexOf(args,"-localtest");
+        if(localTest>=0&&localTest+1<args.Length){StartCoroutine(LocalCheck(args[localTest+1]));return;}
+        int tideTest=Array.IndexOf(args,"-tide");
+        if(tideTest>=0&&tideTest+1<args.Length){StartCoroutine(TideRun(args[tideTest+1]));return;}
+        int crownTest=Array.IndexOf(args,"-crown");
+        if(crownTest>=0&&crownTest+1<args.Length){StartCoroutine(CrownRun(args[crownTest+1]));return;}
         int endurance=Array.IndexOf(args,"-endurance");
         int drivePlus=Array.IndexOf(args,"-driveplus");
         if(drivePlus>=0&&drivePlus+1<args.Length){StartCoroutine(DrivePlusRun(args[drivePlus+1]));return;}
+        int fubinTest=Array.IndexOf(args,"-fubin");if(fubinTest>=0&&fubinTest+1<args.Length){StartCoroutine(FubinRun(args[fubinTest+1]));return;}
+        int reedTest=Array.IndexOf(args,"-reed");if(reedTest>=0&&reedTest+1<args.Length){StartCoroutine(ReedRun(args[reedTest+1]));return;}
+        int schoolTest=Array.IndexOf(args,"-academy");
+        if(schoolTest>=0&&schoolTest+1<args.Length){StartCoroutine(AcademyRun(args[schoolTest+1]));return;}
         int inkTest=Array.IndexOf(args,"-pigment");
         if(inkTest>=0&&inkTest+1<args.Length){StartCoroutine(PigmentRun(args[inkTest+1]));return;}
         int fruitTest=Array.IndexOf(args,"-orchard");
@@ -72,6 +84,10 @@ public partial class Chengdu {
         if(twins>=0&&twins+1<args.Length){StartCoroutine(TwinRun(args[twins+1]));return;}
         int show=Array.IndexOf(args,"-hall");
         if(show>=0&&show+1<args.Length){StartCoroutine(HallRun(args[show+1]));return;}
+        int ginkgoTest=Array.IndexOf(args,"-ginkgo");
+        if(ginkgoTest>=0&&ginkgoTest+1<args.Length){StartCoroutine(GinkgoRun(args[ginkgoTest+1]));return;}
+        int peakTest=Array.IndexOf(args,"-peakview");
+        if(peakTest>=0&&peakTest+1<args.Length){StartCoroutine(PeakRun(args[peakTest+1]));return;}
         int skyTest=Array.IndexOf(args,"-sky");
         if(skyTest>=0&&skyTest+1<args.Length){StartCoroutine(SkylineRun(args[skyTest+1]));return;}
         int island=Array.IndexOf(args,"-isle");
@@ -131,6 +147,7 @@ public partial class Chengdu {
         sunShadows.cascadeShadowSplit1.Override(q==3?.14f:.30f);
         sunShadows.cascadeShadowSplit0.Override(q==3?.042f:q==2?.102f:q==1?.14f:.19f);
         sunLight.shadows=q==0?LightShadows.Hard:LightShadows.Soft;
+        if(InLocal)SplitShadows();
     }
     void Switch(int m){
         if(m==mode&&s!=null){menu=0;return;}
@@ -170,6 +187,7 @@ public partial class Chengdu {
             glass=parts.First(x=>x.name=="Glass");
             wheels=new[]{"WheelFL","WheelFR","WheelRL","WheelRR"}.Select(car.Find).ToArray();
             VehicleHardware(parts);
+            PrepareVehicleShadows(car);
             if(s.damage.crush>0)s.damage.Bend(body,true,s.damage.dent,s.damage.crush);
             wheelCentres=wheels.Select(t=>body.InverseTransformPoint(t.position)).ToArray();
             steering=parts.First(x=>x.name=="Steering");
@@ -180,6 +198,7 @@ public partial class Chengdu {
             if(mode!=0)Part(body,"409baf",P(-.39f,1,.424f),P(.279f,.035f,.04f));
             Interior();
         }else FleetModel();
+        if(!train)FitBeams(body,lamps,s.car==0?2.42f:3.12f,s.car==0?.78f:1.05f);
         if(s.car>=9&&s.car<=11){if(!job.incident.gameObject.activeSelf)Order();}
         else job.incident.gameObject.SetActive(false);
         job.box.gameObject.SetActive(s.car==5||s.car==8);
@@ -193,6 +212,7 @@ public partial class Chengdu {
     }
     // Directed A* with a nearest reachable endpoint for fragmented OSM ways.
     List<Vector3> Path(Vector3 from,Vector3 to){
+        if(schoolRoad!=null&&to==schoolStop)return SchoolRoute(from);
         var open=new SortedSet<(float cost,int tie,Vector3 node)>(Comparer<(float,int,Vector3)>.Create((a,b)=>a.Item1==b.Item1?a.Item2.CompareTo(b.Item2):a.Item1.CompareTo(b.Item1)));
         var g=new Dictionary<Vector3,float>{{from,0}};
         var prev=new Dictionary<Vector3,Vector3>();
@@ -232,6 +252,7 @@ public partial class Chengdu {
             Destroy(s.parking.GetComponent<MeshFilter>().sharedMesh);Destroy(s.parking);
         }
         s.parking=null;
+        if(schoolRoad!=null&&last==schoolStop){SchoolBay();return;}
         Vector3 center=default;
         // Require space for the parked pair, a straight reversing path and the turnout.
         bool Bay(){
@@ -352,13 +373,18 @@ public partial class Chengdu {
             var p0=s.route[i-1];var c=s.route[i];var p2=s.route[i+1];
             var incoming=c-p0;var outgoing=p2-c;
             float dot=Vector3.Dot(incoming.normalized,outgoing.normalized);
-            if(dot>.91f||dot<-.78f)continue;
+            // Preserve the lane-change and signal approach geometry. Steering
+            // still looks ahead along the curve through these junctions.
+            bool transfer=ManagedApproach(c);
+            if(dot>(transfer?.91f:.989f)||dot<-.78f)continue;
             float trim=Mathf.Min(6.2f,.32f*Mathf.Min(incoming.magnitude,outgoing.magnitude));
-            if(trim<1.8f)continue;
+            if(trim<(transfer?1.8f:.85f))continue;
             var a=c-incoming.normalized*trim;var b=c+outgoing.normalized*trim;
             s.route.RemoveAt(i);
-            for(int k=4;k>=0;k--){
-                float t=k*.25f;
+            // PrepareLeft refits a five-point curve on the divided approach.
+            int samples=transfer?4:Mathf.Clamp(Mathf.CeilToInt(Vector3.Angle(incoming,outgoing)/9),4,16);
+            for(int k=samples;k>=0;k--){
+                float t=(float)k/samples;
                 s.route.Insert(i,Vector3.Lerp(Vector3.Lerp(a,c,t),Vector3.Lerp(c,b,t),t));
             }
         }
@@ -436,6 +462,8 @@ public partial class Chengdu {
         // Let the same input reach the normal driving and menu handlers below.
         if(openingVisible && Input.anyKeyDown)openingVisible=false;
         if(enduranceActive||tripTesting)return;
+        if(PlayInput())return;
+        if(menu==0&&photoAngle<0)StreetLife(Time.deltaTime);
         if(photoAngle>=0){PhotoInput();return;}
         if(menu==OrchardMenu){OrchardKeys();return;}
         if(!walking&&menu==0&&Input.GetKeyDown(KeyCode.O)){
@@ -456,6 +484,7 @@ public partial class Chengdu {
             return;
         }
         if(walking&&menu==6){if(Input.GetKeyDown(KeyCode.Escape)){menu=0;WalkCursor();}return;}
+        if(menu==0&&!park&&!train&&Input.GetKeyDown(KeyCode.U))ToggleGinkgo();
         if(walking){WalkKeys();return;}
         if(Input.GetKeyDown(KeyCode.Escape)||Input.GetKeyDown(KeyCode.JoystickButton7))menu=menu==0?3:0;
         if(Input.GetKeyDown(KeyCode.V))menu=menu==1?0:1;
@@ -463,14 +492,14 @@ public partial class Chengdu {
         if(Input.GetKeyDown(KeyCode.F))Switch((mode+1)%3);
         if(Input.GetKeyDown(KeyCode.G))Quality((quality+1)%4);
         if(menu!=0){Sound();return;}
-        if(s.car==0&&Input.GetKeyDown(KeyCode.E)){Leave();return;}
+        if(s.car==0&&(solo.action||Input.GetKeyDown(KeyCode.E))){Leave();return;}
         if(Input.GetKeyDown(KeyCode.K)){s.sky=(s.sky+1)%SkyCount;LightPreset();Tell(SkyName);}
         if(s.car==0)IndicatorKeys();
-        if(s.car==0&&Input.GetKeyDown(KeyCode.J)){s.lamps=!s.lamps;Tell(s.lamps?"近光灯常开":"近光灯自动");}
+        if(!train&&Input.GetKeyDown(KeyCode.J)){s.lamps=!s.lamps;Tell(s.lamps?"近光灯常开":"近光灯自动");}
         if(s.car==0&&Input.GetKeyDown(KeyCode.B))s.mirror=!s.mirror;
         if(Input.GetKeyDown(KeyCode.P))hideHud=!hideHud;
         if(Input.GetKeyDown(KeyCode.R))RepairHere();
-        if(Input.GetKeyDown(KeyCode.C)||Input.GetKeyDown(KeyCode.JoystickButton3))s.view=(s.view+1)%(s.car==0?5:2);
+        if(Input.GetKeyDown(KeyCode.C)||solo.swap)s.view=(s.view+1)%(s.car==0?5:2);
         if(Input.GetKeyDown(KeyCode.Tab)&&!train){
             if(s.pilot)TakeWheel();
             else ResumeGuidance();
@@ -478,23 +507,27 @@ public partial class Chengdu {
 
         throttle=Axis(KeyCode.W,KeyCode.S,KeyCode.UpArrow,KeyCode.DownArrow);
         turn=Axis(KeyCode.D,KeyCode.A,KeyCode.RightArrow,KeyCode.LeftArrow);
-        brake=Input.GetKey(KeyCode.Space)||Input.GetKey(KeyCode.JoystickButton0);
+        brake=Input.GetKey(KeyCode.Space)||solo.brake;
+        if(turn==0)turn=solo.move.x;
+        if(throttle==0)throttle=solo.gas;
         if(s.pilot&&(brake||throttle!=0||turn!=0||Input.GetKey(KeyCode.W)||Input.GetKey(KeyCode.A)
                 ||Input.GetKey(KeyCode.S)||Input.GetKey(KeyCode.D)))TakeWheel();
         if((throttle!=0||turn!=0)&&!s.pilot)s.parked=false;
-        if(turn==0)turn=Input.GetAxisRaw("Horizontal");
-        if(throttle==0)throttle=Input.GetAxisRaw("Vertical");
+
 
         UpdateExtras();
     }
     void FixedUpdate(){
-        if(!enduranceActive){Simulate();return;}
+        if(!enduranceActive&&!parkTrace){Simulate();return;}
         double before=Time.realtimeSinceStartupAsDouble;
         if(traceSteps++==0)traceFirst=before;
         Simulate();
         tracePhysics+=Time.realtimeSinceStartupAsDouble-before;
     }
     void Simulate(){
+        if(lobby)return;
+        if(InLocal){LocalPhysics(Time.fixedDeltaTime);return;}
+        if(flying){s.clock+=Time.fixedDeltaTime;Traffic(Time.fixedDeltaTime);UpdateSignal();return;}
         if(photoAngle>=0)return;
         if(menu!=0){Sound();return;}
         var dt=Time.fixedDeltaTime;s.clock+=dt;
@@ -548,7 +581,9 @@ public partial class Chengdu {
             Blocked(pos,s.yaw,oldYaw,below,out safe,out normal,out other)){
             s.guidance.contactUntil=s.clock+3.2f;
             if(s.pilot){
-                if(s.held==0)s.contactStart=s.p;
+                if(s.held==0||(s.p-s.contactStart).sqrMagnitude>.25f){
+                    s.contactStart=s.p;s.held=0;
+                }
                 s.held+=dt;
                 s.pilotRemainder=0;
                 if(s.held>=3&&s.held<3+dt)Debug.Log($"Contact {s.p} yaw {s.yaw} to {s.route[0]} solid {solids.Hits(CarAt(pos,s.yaw))} occupied {s.parking&&s.occupied.Hits(CarAt(pos,s.yaw))}");
@@ -585,6 +620,7 @@ public partial class Chengdu {
     bool cabinDirty;
     void Sync(){
         cabinDirty=false;
+        if(!train)AimBeams(lamps,garage||s.lamps||s.sky!=0,garage);
         float pitch=garage?Mathf.Clamp((s.p.x+62)/3,0,1)*Mathf.Clamp((-22-s.p.x)/3,0,1)*5.71f*Mathf.Sin(s.yaw*Mathf.Deg2Rad):0;
         var level=Quaternion.Euler(pitch,s.yaw,0);
         var c=s.chassis;
@@ -605,9 +641,13 @@ public partial class Chengdu {
         }
     }
     void LateUpdate(){
+        if(lobby)return;
+        UpdateSea();
+        if(InLocal){LocalViews();return;}
+        if(flying){DroneView();return;}
         if(enduranceActive)traceLate=Time.realtimeSinceStartupAsDouble;
         if(cabinDirty)Sync();
-        CameraPose();UpdateGrocer();LobbyLighting();TwinLights(cam.transform.position);WaterfrontView();RearCamera();DrawTrees();
+        CameraPose();UpdateGrocer();LobbyLighting();TwinLights(cam.transform.position);WaterfrontView();RearCamera();DrawTrees();DrawVehicleShadows();
         if(menu==0&&palette.TryGetValue("427981",out var lake))
             lake.SetTextureOffset("_BaseColorMap",new Vector2(.021f,.007f)*s.clock);
     }
@@ -632,9 +672,9 @@ public partial class Chengdu {
             eye=inside?P(.26f,2.23f,-6.45f):train?P(-9,6.7f,-15):s.car!=0?P(-5.6f,5.12f,-8.48f):P(0,3.02f,-6.75f);
             target=P(0,train?1.5f:s.car!=0?1.25f:.89f,1);fov=inside?54:56;
         }
-        if(s.view==0&&!train&&Input.GetMouseButton(1)){
-            orbit+=Input.GetAxis("Mouse X")*3;
-            elevation=Mathf.Clamp(elevation+Input.GetAxis("Mouse Y")*2.5f,-10,inside?0:42);
+        if(s.view==0&&!train&&(Input.GetMouseButton(1)||solo.look.sqrMagnitude>.001f)){
+            orbit+=Input.GetAxis("Mouse X")*3+solo.look.x*125*Time.deltaTime;
+            elevation=Mathf.Clamp(elevation+Input.GetAxis("Mouse Y")*2.5f+solo.look.y*75*Time.deltaTime,-10,inside?0:42);
             zoom=Mathf.Clamp(zoom-Input.mouseScrollDelta.y*.037f,.71f,1.55f);
             var pivot=P(0,target.y,0);
             eye=pivot+Quaternion.Euler(elevation,orbit,0)*(eye-pivot)*zoom;

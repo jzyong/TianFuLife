@@ -35,6 +35,7 @@ public partial class Chengdu {
                 if(s.p.x<56&&s.p.x> -154&&s.p.z>175&&s.p.z<186&&previous==0&&s.passNodes==6)changes++;
                 if(s.p.x< -145&&s.p.x> -150&&s.p.z>178&&s.p.z<180.6f)inner=true;
             }
+            if(!s.parked)Debug.LogWarning($"RETURN timeout {seed} pos {s.p} yaw {s.yaw} speed {s.speed} held {s.held} nodes {s.route.Count} next {(s.route.Count>0?s.route[0]:s.p)}");
             Debug.Log($"HANDLING return {seed} out {outbound} B1 {s.parked&&garage} shifts {changes} inner {inner} ticks {ticks}");
         }
     }

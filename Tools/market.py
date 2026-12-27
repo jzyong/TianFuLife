@@ -8,6 +8,7 @@ from collections import defaultdict
 sys.path.insert(0,str(Path('Tools').resolve()))
 import art
 from art import b,mesh,mat,box,rod,ell
+from orchard_models import Harvest
 art.reset()
 rng=random.Random(4128)
 font=b.data.fonts.load(str(art.res.parent/'DriveSans.ttf'))
@@ -29,7 +30,7 @@ def hull(x,y,w,d,height=3.9):
     solids.append((x,y,w,d,height))
 def line(text,x,y,z,h,c=light):
     cv=b.data.curves.new('Type','FONT');cv.font=font;cv.body=text
-    cv.size=h;cv.extrude=.008;cv.resolution_u=3;cv.align_x='CENTER';cv.align_y='CENTER'
+    cv.size=h;cv.extrude=.0015 if h<.08 else .008;cv.resolution_u=3;cv.align_x='CENTER';cv.align_y='CENTER'
     o=b.data.objects.new('Lettering',cv);b.context.collection.objects.link(o)
     o.location=(x,y,z);o.rotation_euler=(pi/2,0,0);cv.materials.append(mat(c))
     art.pieces.append((o,art.group))
@@ -86,8 +87,8 @@ for i,(title,en,accent) in enumerate([('小 满 生 鲜','XIAOMAN    /    FRESH 
     # Separate relief marks instead of a real business logo.
     a=x-2.01
     if i==0:
-        oval(a,-.48,3.42,.237,.053,.204,'eeb953')
-        oval(a+.118,-.48,3.67,.131,.042,.058,plain)
+        oval(a,-.48,3.42,.237,.053,.204,'eeb953',36)
+        oval(a+.118,-.48,3.67,.131,.042,.058,plain,24)
     if i==1:
         block(a,-.465,3.48,.183,.043,.571,light)
         block(a,-.468,3.48,.574,.045,.181,light)
@@ -122,12 +123,23 @@ art.group='MarketFit'
 def counter(x,y,w,base,top=oak,h=1.04,d=.78):
     block(x,y,h*.5,w,d,h,base,.035);hull(x,y,w+.06,d+.06,h+.05)
     block(x,y,h,w+.06,d+.06,.062,top,.014)
+    if x<-8:
+        block(x,y-d*.5-.022,h-.066,w-.045,.017,.022,'ce9d63metal',.004)
+        for side in (-1,1):
+            block(x+side*(w*.5-.047),y-d*.5-.014,h*.51,.046,.031,h-.128,oak,.006)
     block(x,y-d*.5-.008,.086,w-.11,.024,.118,ink)
 def till(x,y):
     block(x,y,1.179,.072,.081,.272,ink)
     block(x,y,1.357,.532,.092,.345,ink,.028,.11)
     block(x,y-.056,1.356,.466,.024,.283,'51858cpane',pitch=.11)
-    for n in range(4):block(x-.072,y-.089,1.296+n*.038,.241,.009,.013,plain)
+    if x<-8:
+        block(x,y-.083,1.361,.445,.008,.248,'204942')
+        line('小 满 生 鲜',x,y-.093,1.431,.057,'fff2cc')
+        for n in range(3):
+            block(x-.064,y-.094,1.275+n*.042,.222-n*.028,.005,.01,'b2d2b5')
+            block(x+.145,y-.094,1.275+n*.042,.064,.005,.01,'ffcc73')
+    else:
+        for n in range(4):block(x-.072,y-.089,1.296+n*.038,.241,.009,.013,plain)
 def unit(x,y,w,c):
     block(x,y,1.28,w,.35,2.55,c)
     hull(x,y-.14,w,.7,2.56)
@@ -141,7 +153,24 @@ def unit(x,y,w,c):
             r=x-w*.5+.206+.188*n
             h=rng.uniform(.19,.302)
             col=rng.choice([plain,'c75939','e2ab47','477e76','aa927e','658ea0'])
+            if x<-8 and (j==1 or j==3 and n<9):
+                # Alternate bottles and tins with cartons. Keep the same RNG
+                # draws so neighbouring shops retain their authored layouts.
+                juice=('d19946','8eab54','be5442')[(n//5+j)%3]
+                for height,radius,depth,tone in ((.115,.073,.187,juice),(.123,.074,.098,'fff2cc'),
+                                                  (.234,.044,.065,juice),(.277,.046,.027,'245c47')):
+                    a=z+height-depth/2
+                    pts=[(r+radius*cos(k*pi/7),y-.28+radius*sin(k*pi/7),a+dz)
+                         for dz in (0,depth) for k in range(14)]
+                    geom(tone,pts,[(k,(k+1)%14,(k+1)%14+14,k+14) for k in range(14)]+[tuple(range(14,28))])
+                oval(r,y-.356,z+.122,.031,.004,.03,juice,14)
+                continue
             block(r,y-.28,z+h/2+.02,.166,.187,h,col)
+            if x < -8:
+                # Printed bands, a folded seam and a small seal on the shelf goods.
+                block(r,y-.377,z+.053,.16,.006,.022,'d8ae64')
+                block(r,y-.281,z+h+.024,.152,.174,.009,'f4e7ca')
+                block(r,y-.39,z+h*.57,.068,.007,.009,'5f4430')
             block(r,y-.38,z+h*.57,.125,.013,.05,plain if col!=plain else '176479')
         art.group='MarketFit'
 # Fresh produce display tiled in crates. Stems and colour variation remain in the near mesh.
@@ -149,35 +178,33 @@ def unit(x,y,w,c):
 # Metric, closed lathed skins with a dimple at the stem. Keep the tray bounds.
 fruit_names=('红苹果','香梨','蜜橘')
 fruit_prices=('4.80','5.90','6.50')
-skin=(('c72624','e94d30','a8192a'),('d3b94a','c0c544','ebcf66'),('f9870c','fba622','ed6713'))
+harvest=Harvest()
 fruit_rng=random.Random(1227)
-def harvest(x,y,z,kind,r,top):
-    n=12 if top else 8
-    profile=[(.18,-.84),(.68,-.74),(.94,-.39),(1,.14),(.91,.61),(.65,.85),(.32,.87),(.12,.72)]
-    if kind==1:profile=[(.23,-.98),(.63,-.87),(.91,-.55),(.94,-.12),(.79,.36),(.54,.76),(.38,1.15),(.16,1.23)]
-    if kind==2:profile=[(.2,-.71),(.61,-.62),(.94,-.32),(1,.11),(.91,.44),(.69,.67),(.31,.77),(.12,.69)]
-    roll=fruit_rng.uniform(-.18,.18);phase=fruit_rng.uniform(0,2*pi)
-    pts=[];faces=[]
-    for i,(rad,h) in enumerate(profile):
-        for j in range(n):
-            a=2*pi*j/n+phase
-            rr=rad*(1+.034*cos(5*a)*abs(h))
-            u=rr*cos(a);v=rr*sin(a)
-            pts.append((x+r*(cos(roll)*u+sin(roll)*h),y+r*v,z+r*(h*cos(roll)-u*sin(roll))))
-            if i:
-                k=(i-1)*n+j;m=(i-1)*n+(j+1)%n
-                faces.append((k,m,m+n,k+n))
-    faces.extend([tuple(reversed(range(n))),tuple(range(len(pts)-n,len(pts)))])
-    geom(fruit_rng.choice(skin[kind])+'peel',pts,faces,True)
-    if not top:return
-    h=profile[-1][1]*r
-    u=x+sin(roll)*h;w=z+h*cos(roll)
-    block(u,y,w+.006,.005,.005,.023,'553921')
-    if fruit_rng.random()<.57:
-        a=phase;dx,dy=cos(a)*.043,sin(a)*.043
-        points=[(u,y,w+.015),(u+dx*.42-dy*.32,y+dy*.42+dx*.32,w+.023),(u+dx,y+dy,w+.026),
-                (u+dx*.51+dy*.33,y+dy*.51-dx*.33,w+.026),(u+dx*.5,y+dy*.5,w+.03)]
-        geom('618334',points,[(4,1,0),(4,2,1),(4,3,2),(4,0,3),(0,1,2,3)])
+# Six groups per shelf and kind. Remove the exposed front clusters first.
+# The supporting layer stays in place; no individual fruit needs a GameObject.
+def fill_crate(u,v,z,row,kind,tier):
+    # Cut a small pocket into the liner only after the fruit above is gone.
+    # The stepped edges hold all neighbouring top pieces on their supports.
+    sequence=(2,1,0,0,1,2)
+    pockets={(3,0):0,(3,1):0,(2,0):1,(4,0):1,(2,1):1,(4,1):1,
+             (1,0):2,(5,0):2,(1,1):2,(5,1):2,(3,2):2}
+    if (row+kind)%2:pockets={(6-m,k):n for (m,k),n in pockets.items()}
+    block(u,v,z+.059,.716,.443,.005,'b0965e')
+
+    for layer in range(2):
+        for m in range(7-layer):
+            for k in range(4-layer):
+                a=u+.103*(m-3+.5*layer)+fruit_rng.uniform(-.006,.006)
+                d=v+.109*(k-1.5+.5*layer)+fruit_rng.uniform(-.005,.005)
+                h=z+(.106 if kind==1 else .097)+(.092 if kind==1 else .071)*layer
+                r=fruit_rng.uniform(.046,.051)
+                group='FruitBase'
+                if layer or (m,k) in pockets:
+                    portion=(sequence[m] if layer else pockets[m,k])+3*tier
+                    group=f'Pick_{row}_{kind}_{portion}'
+                harvest.place(group,kind,(a,d,h),r,layer,fruit_rng,layer and fruit_rng.random()<.26)
+
+
 def produce(x,y,row):
     counter(x,y,2.51,'76503b',oak,.67,1.16)
     for i in range(3):
@@ -185,23 +212,26 @@ def produce(x,y,row):
         for j in range(2):
             z=.759+.176*j
             v=y-.247+.512*j
-            block(u,v,z-.018,.76,.484,.152,'42342d')
+            block(u,v,z-.018,.76,.484,.152,'59422dwood',.005)
+            if j:
+                block(u,v,z-.17,.735,.448,.155,'63442ewood',.006)
+                block(u,v-.225,z-.151,.71,.012,.017,'d9aa69metal')
             for side in (-1,1):
-                block(u+.378*side,v,z+.025,.032,.493,.192,oak)
-                for h in (.0,.085):block(u,v+.244*side,z+h,.728,.031,.065,oak)
+                block(u+.378*side,v,z+.025,.032,.493,.192,'cf9463wood',.004)
+                for h in (.0,.085):block(u,v+.244*side,z+h,.728,.031,.065,'c68a59wood',.005)
             art.group='MarketGoods'
             if not j:
-                block(u,v-.268,z+.038,.46,.015,.148,'ebc987')
-                block(u,v-.279,z+.038,.443,.01,.133,'1d372e')
-            for layer in range(2):
-                for m in range(7-layer):
-                    for k in range(4-layer):
-                        a=u+.10*(m-3+.5*layer)+fruit_rng.uniform(-.004,.004)
-                        d=v+.106*(k-1.5+.5*layer)+fruit_rng.uniform(-.004,.004)
-                        btm=z+.103+.076*layer+fruit_rng.uniform(-.004,.004)
-                        harvest(a,d,btm,i,fruit_rng.uniform(.045,.052),layer==1)
+                block(u,v-.268,z+.038,.46,.015,.148,'e0bc82metal',.006)
+                block(u,v-.279,z+.038,.443,.01,.133,'142720',.004)
+                for side in (-1,1):
+                    oval(u+side*.203,v-.287,z+.039,.005,.003,.005,'dcb472metal')
+            fill_crate(u,v,z,row,i,j)
             art.group='MarketFit'
-        for j in range(3):block(u,y-.6,.211+j*.157,.782,.048,.11,'9c6941')
+        for j in range(3):
+            block(u,y-.6,.211+j*.157,.769,.048,.134,'b77b4cwood',.006)
+            block(u,y-.629,.246+j*.157,.152,.013,.016,'553921',.004)
+        for side in (-1,1):
+            for level in (.193,.508):oval(u+.34*side,y-.627,level,.009,.006,.009,'c89a5cmetal',12)
 for s in (-1,1):
     produce(-12+s*2.4,-1.23,s+1)
     produce(-12+s*2.4,2.42,s+2)
@@ -215,6 +245,13 @@ block(-10.05,4.345,.588,1.34,.048,.344,'235b47',.021)
 line('自 助 收 银',-10.05,4.311,.593,.19,'fff2cc')
 block(-9.76,4.782,1.112,.52,.363,.072,'838786metal',.018)
 block(-9.76,4.782,1.156,.46,.33,.022,'243534',.008)
+# Receipt printer, curled slip, scanner glass and warm brass shelf trim.
+block(-11.065,4.68,1.185,.27,.293,.185,'344445',.027)
+block(-11.065,4.61,1.277,.202,.029,.012,ink,.005)
+block(-11.065,4.59,1.32,.145,.004,.106,'f6ecd6',pitch=.35)
+for j in range(5):block(-11.065,4.583-j*.005,1.291+j*.014,.1,.004,.003,'695947')
+block(-9.76,4.782,1.17,.29,.21,.007,'498f86pane')
+for j in range(4):block(-9.76,4.724+.035*j,1.175,.22,.004,.001,'afddd2')
 for k in (-1,1):
     rod((-10.17+k*.52,4.65,2.762),(-10.17+k*.52,4.65,3.54),.009,ink)
 block(-10.17,4.65,2.60,1.39,.048,.358,'235b47',.025)
@@ -302,7 +339,12 @@ for i in range(4):
 art.group='MarketGoods'
 for n in range(18):
     x=-12+(n-8.5)*.407
-    c='235b47' if n%2 else 'f1dfb6'
+    c='235b47fleece' if n%2 else 'f1dfb6fleece'
+    for j in range(12):
+        a=j*pi/12
+        end=(j+1)*pi/12
+        band=[(x+r*cos(t),-1.962,2.431-(r*.50)*sin(t)) for t,r in ((a,.195),(end,.195),(end,.177),(a,.177))]
+        geom('c8ac71',band,[(3,2,1,0)])
     ps=[(x+.203*cos(pi*j/12),-1.958,2.43-.104*sin(pi*j/12)) for j in range(13)]
     geom(c,ps+[(a,y+.014,z) for a,y,z in ps],[tuple(reversed(range(13))),tuple(range(13,26))]+[(j,(j+1)%13,(j+1)%13+13,j+13) for j in range(13)])
 for side in (-1,1):
@@ -311,7 +353,10 @@ for side in (-1,1):
     rod((u-.584,-.262,2.37),(u+.584,-.262,2.37),.018,oak)
     for n in (-1,1):
         rod((u+n*.43,-.262,2.37),(u+n*.43,-.262,2.803),.005,ink)
-    block(u,-.26,1.932,.974,.029,.866,c)
+    block(u,-.26,1.932,.974,.029,.866,c+'fleece')
+    for a in (-1,1):
+        block(u+a*.451,-.279,1.94,.007,.005,.756,'fce9bb')
+        block(u,-.279,1.94+a*.378,.908,.005,.008,'fce9bb')
     block(u,-.278,1.538,.97,.012,.041,'265447')
     oval(u,-.29,2.031,.173,.027,.164,'d03f2d' if side<0 else 'e86a19',24)
     oval(u+.1,-.308,2.225,.104,.017,.034,'477049',14)
@@ -325,23 +370,32 @@ for side in (-1,1):
     for v in [-1.23,2.42]:
         for k in range(3):
             u=-12+side*2.4+.795*(k-1)
-            line(fruit_names[k],u-.108,v-.537,.797,.054,'fff2cc')
+            line(fruit_names[k],u-.108,v-.537,.797,.060,'fff2cc')
             line(fruit_prices[k],u+.095,v-.537,.797,.074,'ffcc73')
 # The grip is the local origin. A separate mesh is carried by the adult.
 art.group='OrchardBag'
-kraft='c29459'; trim='245c47'
+kraft='dcab6ffleece'; trim='245c47'
 for side in (-1,1):
     block(side*.066,0,-.236,.006,.27,.215,kraft)
     block(0,side*.132,-.236,.137,.006,.215,'9f7047')
     block(side*.07,0,-.301,.004,.27,.055,trim)
     block(side*.07,0,-.138,.004,.27,.016,'ebbd7e')
-    path=[(side*.058,-.072,-.153),(side*.014,-.044,-.013),(side*.014,-.033,0),(side*.014,.033,0),(side*.014,.044,-.013),(side*.058,.072,-.153)]
+    path=[(side*.071,-.078,-.161),(side*.071,-.066,-.083),(side*.014,-.044,-.013),
+          (side*.014,-.033,0),(side*.014,.033,0),(side*.014,.044,-.013),
+          (side*.071,.066,-.083),(side*.071,.078,-.161)]
     for a,c in zip(path,path[1:]):rod(a,c,.004,trim,n=7)
-    oval(side*.07,0,-.208,.004,.032,.03,trim)
+    for offset in (-.078,.078):oval(side*.073,offset,-.16,.004,.009,.009,'bc9456metal',16)
+    oval(side*.075,0,-.22,.002,.045,.049,'f7d69e',28)
 block(0,0,-.343,.132,.26,.006,kraft)
 for k in range(3):
-    art.group='Packed'+str(k)
-    harvest(0,(k-1)*.084,-.135,k,.041,True)
+    harvest.place('Packed'+str(k),k,(0,0,0),.039,True,fruit_rng,k==0)
+# Gusset folds, reinforced rim and stamped fruit motif on both faces.
+for side in (-1,1):
+    block(side*.073,0,-.146,.004,.268,.009,'f2d39d')
+    for offset in (-.103,.103):block(side*.071,offset,-.232,.003,.006,.155,'a37946')
+    oval(side*.078,0,-.227,.002,.031,.028,'264d39',24)
+    oval(side*.078,-.012,-.192,.002,.013,.006,'43603b',16)
+harvest.finish(art)
 art.group='MarketDetail'
 for s in [-1,1]:
     x=-4+s*2.67
@@ -360,14 +414,12 @@ for (group,c,smooth),(v,f) in shapes.items():
     mesh(v,f,c,smooth=smooth)
 def project(group,o):
     m=o.data
+    if group=='FruitBase' or group.startswith(('Pick_', 'Packed')):return
     uv=m.uv_layers.active or m.uv_layers.new(name='UVMap')
     for face in m.polygons:
         axis=max(range(3),key=lambda j:abs(face.normal[j]))
         for k in face.loop_indices:
             x,y,z=m.vertices[m.loops[k].vertex_index].co
             uv.data[k].uv=((y,z),(x,z),(x,y))[axis]
-for colours,roughness in zip(skin,(.50,.72,.64)):
-    for colour in colours:
-        mat(colour+'peel').node_tree.nodes.get('Principled BSDF').inputs['Roughness'].default_value=roughness
 art.export('Market',project)
 (art.res.parent/'Market.txt').write_text(''.join('|'.join(f'{n:.4f}' for n in row)+'\n' for row in solids))

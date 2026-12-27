@@ -20,6 +20,30 @@ open "$DRIVE_BUILD_ROOT/TianfuLife.app"
 
 本地 Git 跟踪源码、配置、Unity 资源和对应的 `.meta` 文件、美术源文件及发行说明。构建输出、缓存、私人目录和测试截图留在本机，历史验收记录保留对应版本的名称。项目含真人面部衍生素材，请勿公开上传。
 
+## Codex 自动化验证
+
+在 macOS 仓库根目录运行。当前接入 Unity CLI 1.0.1、Unity 6000.6.7f1 和项目包 com.unity.pipeline 1.2.0。需要 PATH 中的 unity、rsync，以及带 Pillow 的 Python 3.10+。本机使用 .cache/env/bin/python，依赖版本见 Tools/requirements.txt。Unity 会从 Project/Packages 解析 Pipeline，现有 MCP 连接可保持原样。
+
+```bash
+.cache/env/bin/python Tools/unity_dev.py doctor --open
+.cache/env/bin/python Tools/unity_dev.py plan --files Project/Assets/Scripts/Extras.cs
+.cache/env/bin/python Tools/unity_dev.py compile
+.cache/env/bin/python Tools/unity_dev.py play
+.cache/env/bin/python Tools/unity_dev.py verify --checks driveplus routes
+.cache/env/bin/python Tools/unity_dev.py build --checks driveplus
+.cache/env/bin/python -m unittest discover -s Tools/tests
+```
+
+- `doctor` 核对绝对路径、版本、进程和命令清单。加 `--open` 可启动缺席的主工程。正常开发场景为 `Assets/Scenes/Chengdu.unity`。遇到未保存场景、用户正在试玩或编辑器弹窗，应保留现场。
+- `plan --files` 只给建议。把本次任务涉及的路径传给 `verify --files` 自动选择范围。跨系统改动可用 `--checks` 显式指定完整集合，它会替代自动选择。没有指定文件或用例的 verify 默认执行 driveplus。
+- L1 的 `compile` 刷新并等待编译、重载完成，读取增量 Console 和 Editor.log。L2 的 `play` 包含 L1，在主工程进入 Play Mode，记录 opening.png、game.png 和帧数，并退出本轮试玩。检查截图内容及交互仍需结合实际任务，不能只看退出码。
+- L3 的 `verify` 包含编辑器验证和独立构建。仅需测试磁盘快照时使用 `build`，它不操作主编辑器。构建在 `.cache/unity-automation/work/` 进行，首次 HDRP 导入和着色器编译较慢。后续保留独立 Library，单向同步 Project 下的 Assets、Packages、ProjectSettings 及仓库 Tools，包含已保存的未提交改动。不要在副本中开发或用 Unity Hub 打开它。
+- 本地同游用 `--checks local`，东广场用 `--checks tide`，四人分屏性能用 `--checks parkbench`。性能测试要求无其他同名播放器。修改中文、道路名称时先按下文生成字体和字图。
+- L4 发布前运行 `.cache/env/bin/python Tools/unity_dev.py release --edition park60`，按当前发行说明替换 park60。先确认 Tools/package.sh 支持该版本、本机有 Windows 构建模块和版本说明。流程逐项检查驾驶、步行、同游和场景，复用本轮包进行 1440p 与 1080p 验证，再构建 Windows、打包并校验归档。核对本轮截图、复现用例和实际设备表现。Windows 构建不代表 Windows 实机通过。此命令只在本地打包。
+- 每次运行打印 `Reports/automation/<批次>/result.json`。成功、失败、未运行、输入已过期分别标为 passed、failed、not_run、stale。失败时先看对应步骤的日志，修复后重跑。独立包位于 `Builds/automation/<批次>/`。仅使用同批次的证据。日志、截图、包和私人素材留在本地，不上传。需要释放空间时可在没有构建任务时清理已确认不用的批次。
+
+- 若多次脚本重载后 Play Mode 出现黑屏，先保留 `play.log` 和 `play-console.json`。若首个异常来自 HDRP 的 `DisposeProbeCameraPool` 或 `MipGenerator`，核对工程路径、PID、停止状态及场景是否已保存。仅对本次自动化启动且无人使用的干净实例，可通过 Pipeline 正常退出后加 `--open` 从头重跑。不要强制退出、丢弃修改或忽略 Console 异常。
+
 ## 城市驾驶回归
 
 道路名称变化时先运行 `.cache/env/bin/python Tools/road_labels.py`，生成道路字图和天府大道清单。修改中文界面后运行 `.cache/env/bin/python Tools/font.py`。两者需要本地的 `.cache/Noto.ttf`。重新构建 Mac 后可运行以下检查。
@@ -30,6 +54,8 @@ WIDTH=2560 HEIGHT=1440 DRIVE_REPORT_ROOT="$PWD/Reports/driveplus/high" bash Tool
 ```
 
 - `driveplus` 在独立场景验证动力、地图与驾驶切换、重算、车损和抢修、倒车空间、复位、交叉让行、慢车超越。地图和道路截图保存在同名子目录。
+- `lexue-lock` 和 `fuzhou-merge` 按乐学巷、福州路的堵点坐标摆放静止车队，前者用公交车轮廓覆盖长车阻挡。每项需在 2,000 个物理步内越过目标点前方 14 米，全程检查车身无重叠、保留自动驾驶与原目的地。
+- `routes` 和 `contacts` 分别从种子 17095 和 17091 开始驾驶。两者手动推进 20 毫秒仿真步，截图期间暂停引擎自动物理步。`contacts` 连续保留三次往返、中途取消泊车及长途导航间的车流。单程预算仍为 7,000 步，长途每站 145,000 步。用 `ROUTE progress` 和 `ROUTE ticks` 区分原地等待、复位后绕行和超时。
 - `handling` 检查碰撞、信号和定安路，`roam` 注入地图事件并完成驾车与步行往返。用 `routes` 运行长途到站测试。可用 `contacts` 追加碰撞、万安往返和另一轮长途车流测试。
 - `Guidance.cs` 保存已确认的目的地，`Roam.cs` 管理预览。排查卡死时核对 `ROUTE stalled`、同车道前车、交叉等待、倒车尝试数及附近交通车的状态。路网数据、车流随机数和出发位置都影响结果。
 - `Avenue.cs` 仅在反向主路间生成中央花带。道路字图来自本地路名。请沿各段检查交叉口、桥面及主辅路，不能用道路记录数代替逐路口实景核验。
@@ -175,7 +201,7 @@ WIDTH=2560 HEIGHT=1440 DRIVE_REPORT_ROOT="$PWD/Reports/driveplus/high" bash Tool
 
 ## Unity 工程与基础版构建
 
-打开 Project 目录，主场景为 Assets/Scenes/Chengdu.unity。场景根节点在运行时加载模型并生成世界，编辑视图中不预先铺设城市。工程锁定 Unity 6000.6.7f1，使用 HDRP 17.6.0 和传统输入轴。此 Mac 上为该 Unity 编辑器补装了配套的 Windows Standalone Support 模块。
+打开 Project 目录，主场景为 Assets/Scenes/Chengdu.unity。场景根节点在运行时加载模型并生成世界，编辑视图中不预先铺设城市。工程锁定 Unity 6000.6.7f1，使用 HDRP 17.6.0。保留传统输入轴处理键鼠，通过 Unity Input System 1.19.0 读取各自绑定的手柄。此 Mac 上为该 Unity 编辑器补装了配套的 Windows Standalone Support 模块。
 
 以下命令将基础版输出到 `Builds/`，与上面的 `Builds/rise/` 分开。请在新终端从项目根目录依次运行。Unity 同一个项目一次只开一个构建进程。重建使用仓库中现成的 FBX、材质和数据文件，无需私照或联网获取地图。
 
@@ -316,3 +342,99 @@ bash ArtSource/RiverSUV/rebuild.sh
 - `Batch.RoadPaint` 在已有批次中按材质分组。UV0 为沿横向及纵向的米数，切线通道保存半宽、长度、相位和虚实标志。虚线以整段四边形提交。HDRP 的 `LaneCover.shader` 在 DBufferMesh 阶段只写漫反射覆盖率，保留接收面的深度、法线与反射。相机须启用 Decals。几何端部按像素足迹裁切，远处仍可能存在轻微跳动。
 - 仓库根目录运行 `bash Tools/pigment.sh Mac` 和 `bash Tools/pigment.sh Windows`。运行 `bash Tools/pigment.sh test`，在 Mac 上按顺序记录两个路段及六项回归，用 NumPy 验证。打包执行 `bash Tools/pigment.sh package`。
 - 原始 RGB24 片段为 896 × 216，每组 108 帧，原点在左下角。CSV 记录逐帧投影。旧版基线在 Reports/pigment/before，新版在 joint。基线用同一镜头脚本和上版渲染器采集，当时还没有接缝计数。原始帧不进 Git。缺少基线时只验证新版轨迹和对比度，脚本会明确标示未对比。基线与新版齐全时用 `bash Tools/pigment.sh clip` 制作对照视频，需带 drawtext 和 libx264 的 ffmpeg，可通过 FFMPEG 变量指定路径。
+
+## 志学巷、乐学巷及两人过街
+
+- 用项目的 Noto Sans SC 字体运行 `python3 Tools/halltype.py` 可重建校名等矢量字形。已有 HallType.txt 可直接使用。
+- 仓库根目录执行 `bash Tools/academy.sh Mac` 和 `bash Tools/academy.sh Windows`，默认输出至 Builds/crosswalk。Mac 环境执行 `bash Tools/academy.sh test` 复跑七组实机测试，使用 `bash Tools/academy.sh package` 校验并打包。检查旧版报告用 `python3 Tools/academy_check.py academy`。
+- 测试入口 `-academy` 依次采集固定机位、地图选点、B1 导航和泊车。单车测试隔离随机车流，设置主角和同行者在斑马线两侧，按两条街、两种车长及两个方向测量。双向场景以 20 毫秒步长同时执行 WalkTick 与 Traffic，记录两车同时停车的时间和前保险杠至斑马线中心的最小纵向间距。往返过程包含换人、重新触发让行和回车。折返只检查让行状态，未重复发车。
+- Reports/crosswalk/before 是本轮人行道和交通改动前的同机位记录。几何依据及推测范围见 Reports/academy/ACADEMY.md、Reports/crosswalk/CROSSWALK.md。
+
+## P1 江滩公园与双人跟随
+
+- 在根目录执行 `bash Tools/academy.sh Mac reed` 和 `bash Tools/academy.sh Windows reed` 构建。使用 `bash Tools/academy.sh test reed` 运行 Mac 1440p 检查，再用 `bash Tools/academy.sh package reed` 校验并打包。
+- 单场景参数 `-reed 输出目录` 从五岔子大桥模拟停车位出发，隔离背景车流，检查三条步道采样线、岸边拦截、白鹭飞行水平投影、地图着色、双人座椅与上车。步行由脚本输入方向，金线仅用于提示。最大间距阈值 2.5 米。地面跟随被障碍拦住时，对间隔小于等于 32 厘米的相邻足迹试探折线路径，按 1.5 厘米间隔校验可站立性。触发条件和局限见 Reports/reed/QA.md。
+- 水域填充由两种地图共用。白鹭在相机距江滩步道中点约 96 米内首次创建，远离时停用并复用。石滩按岸段生成，草叶与灌木使用现有近景批次。公开资料、场景推测及署名见 Reports/reed/REED.md。
+
+## 府滨北路与锦江东岸
+
+- 构建与测试沿用 Tools/academy.sh，最后一个参数用 fubin。顺序为 Mac、Windows、test、package。已有 Project/Assets/Resources/Fubin.txt 时无需联网重建。Tools/fubin.py 需要 Tools/region.py 的 .cache/region.json、现有 Districts、Jinjiang、Roads 和 Shapely 2.1。更新牌匾字形后运行 Tools/halltype.py，新增 UI 文本后运行 Tools/font.py。
+- EastBank.cs 共用轮廓生成实体墙、外墙、屋面、探索地图与小地图，按 Districts 首点键替换旧体块。远景沿用简化楼体。Fubin.cs 负责铺地、接桥、亭子和照明。QuayStory.cs 负责舞台、鱼灯与 15 秒字幕。改变里程或偏移量时同步更新 Tools/fubin.py 的 deck 计算并重新检查水岸间距。
+- 单独运行使用 `-fubin 输出目录`。FubinAudit.cs 走正常步行和同伴逻辑，移开背景车流，模拟从西岸车位过上层桥，依次体验三处座位与鱼灯故事，最后按采样路径折返。Reports/fubin/QA.md 记录范围与限制。对照页使用同目录的 before 和 fubin 截图，移走页面时一并保留。
+
+## 世纪城路与江滩双桥
+
+- 在根目录运行 bash Tools/academy.sh Mac peakview 和 bash Tools/academy.sh Windows peakview。用 bash Tools/academy.sh test peakview 进行 Mac 1440p 回归，再用 bash Tools/academy.sh package peakview 校验并打包。
+- 已有 Project/Assets/Resources/Century.txt 可离线构建。更新时先用 Tools/region.py 准备 .cache/region.json 并保留 Jinjiang.txt，再用装有 Shapely 2 的 Python 执行 Tools/century.py。脚本检查接点与水域相交关系。CreekGuide.cs 按数组顺序和顶点连接，源线形变动后需要复查两个方向的引导。导视和界面字形分别运行 Tools/halltype.py 与 Tools/font.py。
+- Century.cs 生成桥面、站立面及衔接路段。CenturyPaint.cs 在局部 z 为 6810 至 7330 的连续路段共同计算两侧内线，首尾各 20 米过渡。新增路口触发回退时要重新核对。PeakFront.cs 沿 Skyline.cs 原有楼体构建外挑阳台、门厅与玻璃，建筑拦截保留原轮廓。
+- 单场景参数为 `-peakview 输出目录`。PeakAudit.cs 校验双桥内外侧、道路铺地、住宅墙体、引导与同行。对照页依赖 Reports/peakview 下的 base 和 peakview 两组图片，验证范围见同目录 QA.md。
+
+## 交子大道银杏与书亭
+
+- 运行 `bash Tools/academy.sh Mac ginkgo`、`bash Tools/academy.sh Windows ginkgo` 构建。运行 `bash Tools/academy.sh test ginkgo` 在 Mac 检查 14 组场景，`bash Tools/academy.sh package ginkgo` 复核日志并打包。单项启动参数为 `-ginkgo 输出目录`，分辨率为 2560×1440。
+- World.cs 在布局阶段记录交子大道外侧树位和道路朝向。Ginkgo.cs 用这些位置选择树种并检查地面叶片覆盖范围。Canopy.cs 复用同一套骨架采样三个细节级别，主相机和后视镜分别剔除。DriveFoliage.Prepare 在 Ginkgo.asset 缺失时创建扇形叶簇。调整叶片算法后需要重新生成此资产。牌匾字形由 Tools/halltype.py 生成，界面字库由 Tools/font.py 生成。
+- 路口让行与标线都读取 Extras.cs 的 financeZebras。过街测试分别从两侧让轿车和公交车接近南侧斑马线，先让一个人进入路口，再只留同伴，最后让两人离开。GinkgoRoom.cs 的 leafRoute 穿过两辆车之间的空隙。移动车位、路牌、路口或书亭时，同时复核停车包络和跟随角色的走位。
+- 另测标线时，用同一 Mac 包运行 `-pigment "$PWD/Reports/ginkgo/joint"`，再执行 `.cache/env/bin/python Tools/pigment_check.py ginkgo`。需要 NumPy 和 2560×1440。旧版原始帧在 Reports/pigment/before，没有原始帧时只校验本次采样信号。实机截图和日志仅在本地保留。
+
+## 万东北一路 · 视野与投影
+
+- 用 `bash Tools/academy.sh Mac crown` 和 `bash Tools/academy.sh Windows crown` 构建，执行 `bash Tools/academy.sh test crown` 后用 `bash Tools/academy.sh package crown` 打包。运行时校验包含 16 张视角和画质截图、四档车影与车身切换、碰撞后网格修复和三轮 300 帧弯道采样。
+- `-district 输出目录` 固定世界状态以比较镜头渲染。保持同一分辨率与后视开关，每次只运行一个实例。用 `-screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -endurance 120` 另测 4 倍模拟的真实行驶，检查 SOAK 和 STALL 行。切勿同时编译其他工程。道路漆测试同上，将 ginkgo 换成 crown。
+- 街区批次在原有地图瓦片内按 136 米分区。Streaming 释放时须随 Batch.Rewind 一并清理。树影与树冠使用同一分枝种子。车辆投影读取当帧 MeshFilter，车损系统会更换网格，不能缓存静态 Mesh 引用。
+
+## 本地同游、航拍与夜间驾驶
+
+`LocalInput.cs` 维护手柄和键鼠的归属、加入大厅及单人航拍。`LocalWorld.cs` 维护每人的步行和驾驶状态、视口与渲染目标。城市只模拟一次，`World.cs` 按多个视点需要的区块并集加载。单人和双人智能画质每两秒采样一次，低于 32 FPS 降档，高于 53 FPS 升档，两次调整至少间隔六秒。单人以外的低两档分别以 78%（三、四人为 74%）和 91% 的宽高渲染场景，菜单和 HUD 保持窗口分辨率。
+
+`LocalMenu.cs` 处理各自的菜单、地图和加入邀请。`LocalEvents.cs` 管理邀请、检查点和恢复。第 20 至 23 层分别用于四个玩家的曝光，第 24 层用于赛车与赛道，第 25 层用于自由世界角色和车辆。比赛保存原车与视角，退赛或结算时恢复并停稳。原位被占用时就近找空位。`LocalGarden.cs` 处理乐园设施和互动狗狗，`LocalCrowd.cs` 管理环境角色。
+
+在仓库根目录构建和回放。修改游戏中文文本后先运行 `.cache/env/bin/python Tools/font.py`。两个 Unity 编辑器构建需依次执行。
+
+```bash
+export DRIVE_REPORT_ROOT="$PWD/Reports/localplay" DRIVE_BUILD_ROOT="$PWD/Builds/localplay"
+mkdir -p "$DRIVE_REPORT_ROOT" "$DRIVE_BUILD_ROOT"
+./Tools/unity.sh Mac
+./Tools/unity.sh Windows
+player="$DRIVE_BUILD_ROOT/TianfuLife.app/Contents/MacOS/TianfuLife"
+for spec in 'release 1920 1080' 'releaseQ 2560 1440'; do
+    read -r run width height <<< "$spec"
+    "$player" -screen-fullscreen 0 -screen-width "$width" -screen-height "$height" \
+      -logFile "$DRIVE_REPORT_ROOT/$run.log" -localtest "$DRIVE_REPORT_ROOT/$run"
+done
+"$player" -screen-fullscreen 0 -logFile "$DRIVE_REPORT_ROOT/handling.log" -handling
+"$player" -screen-fullscreen 0 -logFile "$DRIVE_REPORT_ROOT/routes.log" -routes
+.cache/env/bin/python Tools/localplay_check.py "$DRIVE_REPORT_ROOT"/{release,releaseQ}.log \
+  --handling "$DRIVE_REPORT_ROOT/handling.log" --routes "$DRIVE_REPORT_ROOT/routes.log"
+./Tools/package.sh localplay
+shasum -a 256 -c "$DRIVE_REPORT_ROOT/SHA256SUMS"
+```
+
+`LocalAudit.cs` 在独立播放器中创建虚拟手柄，并通过输入事件和直接场景操作组合回放。用 `-handling`、`-audit 输出目录`、`-endurance 35` 分别单独回归车辆、城市和持续驾驶。回放期间不要同时运行其他游戏实例。设备与双平台实机验证范围见 [本地同游验证记录](Reports/localplay/QA.md)。
+
+## 四人乐园性能回归
+
+三、四人自动画质固定分屏渲染目标的尺寸，窗口大小变化时才重建。每两秒统计超过 20 毫秒的帧。比例超过 5% 时减少树冠细节、近景绘制范围与实时阴影距离，稳定后逐渐恢复。第 26 层给停在 B1 的轿车使用。各相机独立判断是否位于熊猫乐园附近，进入和离开阈值分别为 36 米和 42 米。只在低档的乐园步行视角使用 ParkContact 脚下阴影，其余视角按设置绘制实时阴影。
+
+WalkMeshLods 在 Unity 导入 LinWalk、XiaoWalk 时生成两级精简索引。目标为原三角形数的 50% 和 25%。不改原始 FBX，不简化有表情形变的网格，不改近景头部。三、四人低两档用已有远景头部及第 2 级索引，离开同游时恢复环境角色的模型选择。检查头发轮廓、衣物、四肢、脚底贴合以及手动调档后的切换效果。
+
+在仓库根目录运行下列命令。关闭占用该项目的编辑器或使用独立项目副本。两次构建和基准测试依次运行，以免编译竞争资源。不要同时跑多个游戏实例。
+
+```bash
+export DRIVE_REPORT_ROOT="$PWD/Reports/park60" DRIVE_BUILD_ROOT="$PWD/Builds/park60"
+mkdir -p "$DRIVE_REPORT_ROOT" "$DRIVE_BUILD_ROOT"
+./Tools/unity.sh Mac
+./Tools/unity.sh Windows
+player="$DRIVE_BUILD_ROOT/TianfuLife.app/Contents/MacOS/TianfuLife"
+for run in six confirm confirm2; do
+    "$player" -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 \
+        -logFile "$DRIVE_REPORT_ROOT/$run.log" -parkbench "$DRIVE_REPORT_ROOT/$run" -parkprobe
+done
+.cache/env/bin/python Tools/park60_check.py "$DRIVE_REPORT_ROOT"/{six,confirm,confirm2}.log
+"$player" -screen-fullscreen 0 -screen-width 1920 -screen-height 1080 \
+    -logFile "$DRIVE_REPORT_ROOT/local.log" -localtest "$DRIVE_REPORT_ROOT/local"
+.cache/env/bin/python Tools/localplay_check.py "$DRIVE_REPORT_ROOT/local.log"
+./Tools/package.sh park60
+shasum -a 256 -c "$DRIVE_REPORT_ROOT/SHA256SUMS"
+```
+
+`-parkprobe` 可选，在全部计时段结束后截取设施、低档及高一档的画面。反复测量时可省略。首次入场单独计时，汇总游玩帧率使用总帧数除以各段时长之和。详见[性能复测](Reports/park60/QA.md)。

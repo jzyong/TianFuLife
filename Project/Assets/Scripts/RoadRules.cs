@@ -96,6 +96,19 @@ public partial class Chengdu {
             }
             if(!cut)Clip(Interchange,25.8f,20.4f);
         }
+        if(edge==schoolRoad){
+            float mid=Vector3.Dot(SchoolCrossing-start,f);
+            Paint(from,mid-2.82f);
+            for(int i=-4;i<=4;i++){
+                var stripe=SchoolCrossing+r*(i*.83f);
+                batch.RoadPaint("dfded4",stripe-f*1.59f,stripe+f*1.59f,.418f,.024f);
+            }
+            for(int k=-1;k<=1;k+=2){
+                var line=SchoolCrossing-f*(k*2.51f);
+                batch.RoadPaint("dfded4",line+r*(k*.23f),line+r*(k*3.69f),.32f,.024f);
+            }
+            from=mid+2.82f;
+        }
         if(to-from>.15f)Paint(from,to);
         void Paint(float from,float to){
             void Stripe(float offset,string ink,float width,bool dashed=false,bool border=false){
@@ -117,7 +130,8 @@ public partial class Chengdu {
                 float phase=Mathf.Repeat(edge.dashOrigin+(lo-head)*rate,10);
                 batch.RoadPaint(ink,origin+f*lo,origin+f*hi,width,.024f,phase,rate);
             }
-            Stripe(-edge.w*.5f+(edge.one?.2f:WhiteInset),edge.one?"edb548":"dfded4",.145f,border:true);
+            if(centurySeam.Count>1&&PairedCentre(edge))MedianPaint(batch,edge);
+            else Stripe(-edge.w*.5f+(edge.one?.2f:WhiteInset),edge.one?"edb548":"dfded4",.145f,border:true);
             Stripe(edge.w*.5f-WhiteInset,"dfded4",.145f,border:true);
             if(!edge.one){Stripe(.135f,"edb548",.116f);Stripe(-.135f,"edb548",.116f);}
             for(int k=1;k<edge.count;k++){

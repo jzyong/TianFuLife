@@ -25,7 +25,7 @@ public partial class Chengdu {
     Activity job=>jobs[mode];
     Transform joint,tool,blue,red,stream;
     void SetupExtras(){ReadTracks();}
-    void Playground(Transform parent){
+    void Playground(Transform parent,bool race=false){
         var b=new Batch();
         b.Box("76a975",XZ(10000,0)-P(0,.5f,0),P(900,1,900));
         for(int i=0;i<2;i++){
@@ -35,16 +35,16 @@ public partial class Chengdu {
         }
         for(int k=0;k<63;k++){
             Vector3 p=XZ(10000+Mathf.Sin(k*.1f)*121,Mathf.Cos(k*.1f)*121);
-            Tree(b,p,1.6f);Solid(p,11,1,k*5.73f);
+            Tree(b,p,1.6f);if(!race)Solid(p,11,1,k*5.73f);
             b.Box(k%2==0?"ed7e49":"f7cc66",p+P(0,.6f,0),P(11,1.2f,1),k*5.73f);
         }
         for(int j=-1;j<=1;j+=2){
-            Solid(XZ(10000+j*5,22),1,1);
+            if(!race)Solid(XZ(10000+j*5,22),1,1);
             for(int k=0;k<8;k++)b.Box(k%2==0?"f9d47a":"26abc4",P(10000+j*5,k+.5f,22),P(1,1,1));
         }
         b.Box("e46751",P(10000,8,22),P(11,1,1));
         for(int k=0;k<15;k++)b.Box(k%2==0?"e56936":"eed646",P(10002+Mathf.Sin(k)*2,.35f,27+k*2),P(.46f,.7f,.46f));
-        playTrees.AddRange(b.trees);b.Bake(this,"Playground",parent);
+        if(playTrees.Count==0)playTrees.AddRange(b.trees);b.Bake(this,"Playground",parent);
     }
     void Activities(){
         if(job!=null)return;
@@ -70,7 +70,7 @@ public partial class Chengdu {
             var a=new Agent{t=Root("Traffic",s.root),speed=6+k%7};
             string paint=new[]{"bdbeba","3e4a53","93635c","376986","78858b"}[k%5];
             if(k<22)Saloon(a.t,Vector3.zero,0,paint);else MakeFleet(a);
-            job.agents.Add(a);a.t.position=a.cachedPosition=P(0,-90,0);
+            LayerTree(a.t,CityActorLayer);job.agents.Add(a);a.t.position=a.cachedPosition=P(0,-90,0);
         }
     }
     readonly Dictionary<(Vector3,Vector3),Vector3> trafficLane=new Dictionary<(Vector3,Vector3),Vector3>();
@@ -148,11 +148,89 @@ public partial class Chengdu {
         if(!atJunction)car.prioritySince=0;
         return clearance;
     }
+    // Observe both walkers once per tick. Reserve both lanes on approach,
+    // then release cars when the last walker reaches the opposite kerb.
+    // Retain the exit side until they step away or turn back into the road.
+    struct CrossingWatch {
+        public bool reserved;
+        bool crossing;
+        int exitSide;
+        public void Tick(Vector3 centre,Vector3 f,Vector3 a,Vector3 b,bool belowA,bool belowB,float halfWidth=4.5f){
+            float margin=halfWidth+.24f;
+            var side=Right(f);
+            float Offset(Vector3 p,bool below){
+                var v=p-centre;
+                return below||Mathf.Abs(Vector3.Dot(f,v))>1.92f?
+                    float.PositiveInfinity:Vector3.Dot(v,side);
+            }
+            float x=Offset(a,belowA),y=Offset(b,belowB);
+            float nearest=Mathf.Min(Mathf.Abs(x),Mathf.Abs(y));
+            if(nearest>margin){this=default;return;}
+            if(nearest<=halfWidth){
+                crossing=true;exitSide=0;reserved=true;return;
+            }
+            float last=Mathf.Abs(x)<Mathf.Abs(y)?x:y;
+            if(crossing){
+                exitSide=last>0?1:-1;
+                crossing=false;
+            }
+            reserved=exitSide==0||last*exitSide<0||Mathf.Abs(x)<=margin&&Mathf.Abs(y)<=margin&&x*y<0;
+        }
+    }
+    CrossingWatch schoolWatch,laneWatch;
+    // The three zebra crossings share their positions and widths with the
+    // painted junction. Test the vehicle's path against the finite stripe,
+    // including approaches split into short links beside the central island.
+    static readonly (Vector3 centre,Vector3 axis,float span,float stop)[] financeZebras={
+        (XZ(-3320.45f,10020.83f),Vector3.right,21.45f,8.43f),
+        (XZ(-3308.64f,10039.83f),Vector3.back,17.33f,5.53f),
+        (XZ(-3307.14f,10006.07f),Vector3.forward,17.33f,5.53f)
+    };
+    readonly CrossingWatch[] financeWatch=new CrossingWatch[financeZebras.Length];
+    float FinanceGap(Vector3 origin,Vector3 f,float front){
+        float result=float.PositiveInfinity;
+        for(int j=0;j<financeWatch.Length;j++){
+            if(!financeWatch[j].reserved)continue;
+            var (centre,axis,span,_)=financeZebras[j];
+            float dot=Vector3.Dot(f,axis);
+            if(Mathf.Abs(dot)<.65f)continue;
+            float centreDist=Vector3.Dot(centre-origin,axis)/dot;
+            float gap=centreDist-front;
+            if(gap<2.35f||gap>48)continue;
+            float side=Vector3.Dot(origin+f*centreDist-centre,Right(axis));
+            if(Mathf.Abs(side)>span*.5f+.75f)continue;
+            result=Mathf.Min(result,gap<=3.042f?0:gap-3.04f);
+        }
+        return result;
+    }
+    float PedestrianGap(Agent a,Vector3 origin,Vector3 f){
+        if(!walking)return float.PositiveInfinity;
+        Vector3 centre;
+        if(schoolWatch.reserved&&(a.prev==schoolRoad.a&&a.next==schoolRoad.b||
+                                  a.prev==schoolRoad.b&&a.next==schoolRoad.a))centre=SchoolCrossing;
+        else if(laneWatch.reserved&&(a.prev==LexueNode&&a.next==LexueNode-LexueAxis||
+                a.next==LexueNode&&a.prev==LexueNode-LexueAxis))centre=LexueNode-LexueForward*11.05f;
+        else return origin.z>9930?FinanceGap(origin,f,HalfLength(a.kind)):float.PositiveInfinity;
+        float distance=Vector3.Dot(centre-origin,f)-HalfLength(a.kind);
+        // Let vehicles that already passed the stop line clear the crossing.
+        return distance<2.35f||distance>48?float.PositiveInfinity:Mathf.Max(0,distance-3.04f);
+    }
+
     void Traffic(float dt){
-        if(park||train||garage&&s.p.x> -40&&!walking)return;
+        if(!InLocal&&(park||train||garage&&s.p.x> -40&&!walking))return;
         int n=0;
+        if(walking){
+            schoolWatch.Tick(SchoolCrossing,schoolRoad.Dir,foot,partner,footBelow,partnerBelow);
+            laneWatch.Tick(LexueNode-LexueForward*11.05f,LexueForward,foot,partner,footBelow,partnerBelow);
+            for(int i=0;i<financeWatch.Length;i++){
+                var (p,axis,width,_)=financeZebras[i];
+                financeWatch[i].Tick(p,axis,foot,partner,footBelow,partnerBelow,width*.5f+.55f);
+            }
+        }else schoolWatch=laneWatch=default;
         var observer=walking?foot:s.p;
+        int observerSlot=0;
         foreach(var a in job.agents){
+            if(InLocal)observer=players[observerSlot++%players.Count].At;
             if((a.cachedPosition-observer).sqrMagnitude>370*370||a.cachedPosition.y<0){
                 if(n>=2)continue;
                 var id=Index(observer)+new Vector2Int(Random.Range(-1,2),Random.Range(-1,2));
@@ -161,11 +239,15 @@ public partial class Chengdu {
                 float d=Vector3.Distance(observer,r.a);if(d<40||d>350)continue;
 
                 var heading=(r.b-r.a).normalized;
-                var start=r.a+TrafficOffset(r.a,r.b);
                 if(a.fleet!=null){
                     if(r.pitch<2.96f||(r.b-r.a).sqrMagnitude<400)continue;
                     SetFleet(a,Random.Range(1,6));
                 }
+                // A graph node may be the middle of a junction. Insert past
+                // the conflict area with the rear bumper clear of the box.
+                float entry=r.cutIn>0?r.cutIn+HalfLength(a.kind)+1.32f:0;
+                if(entry>0&&(r.b-r.a).magnitude-entry-r.cutOut<HalfLength(a.kind)+1.32f)continue;
+                var start=r.a+TrafficOffset(r.a,r.b)+heading*entry;
                 if(Arriving(start)||StreetHit(TrafficHull(a,start,Yaw(heading)),a))continue;
                 n++;a.prioritySince=a.conflictWait=0;a.yielding=false;ResetTrafficDamage(a);a.prev=r.a;a.next=r.b;
                 a.t.SetPositionAndRotation(start,Q(Yaw(heading)));
@@ -203,7 +285,11 @@ public partial class Chengdu {
                 var rel=Flat(origin-s.p);
                 bool beside=s.pilot&&!s.parked&&!garage&&rel.sqrMagnitude<58&&
                           Vector3.Dot(rel,Q(s.yaw)*Vector3.forward)>-3.5f;
-                if(!beside||a.retreat>.25f)a.retreat-=dt;
+                // A car trapped by traffic on its shoulder may still occupy
+                // our lane. Let it drive forward again instead of freezing
+                // both vehicles with the last quarter-second held forever.
+                bool clear=beside&&Mathf.Abs(Vector3.Dot(rel,Q(s.yaw)*Vector3.right))>2.4f;
+                if(!clear||a.retreat>.25f)a.retreat-=dt;
                 // Finish clearing the lane even when the lead car has begun moving again.
                 if(!garage&&s.pilot&&a.retreat>.25f&&(s.p-origin).sqrMagnitude<81){
                     Vector3 dir=Q(s.yaw)*Vector3.right;
@@ -236,19 +322,29 @@ public partial class Chengdu {
                 }
                 if(first){junction=1.2f;target=Mathf.Min(target,1.1f);}
             }
-            float available=Mathf.Min(reservation,junction);
+            float crossing=PedestrianGap(a,origin,f);
+            float available=Mathf.Min(crossing,Mathf.Min(reservation,junction));
             a.yielding=target<a.speed-.1f||available<float.PositiveInfinity;
             if(available<float.PositiveInfinity)target=Mathf.Min(target,Mathf.Sqrt(7.6f*available));
             void Follow(Vector3 other,float length=2.24f){
                 var delta=Flat(other-origin);
                 float along=Vector3.Dot(delta,f);
                 if(along<=0||along>38||Mathf.Abs(Vector3.Dot(delta,across))>1.93f)return;
-                available=Mathf.Min(available,Mathf.Max(0,along-1.32f-HalfLength(a.kind)-length));
-                target=Mathf.Min(target,available/1.18f);
+                // Time headway belongs to this leader, not to a nearer stop line.
+                float headway=Mathf.Max(0,along-1.32f-HalfLength(a.kind)-length);
+                available=Mathf.Min(available,headway);
+                target=Mathf.Min(target,headway/1.18f);
             }
-            if(!garage&&!train)Follow(s.p);
-            if(walking&&!footBelow)Follow(foot);
-            if(walking&&!partnerBelow)Follow(partner);
+            foreach(var person in residents)if(person.active)Follow(person.at,.34f);
+            if(InLocal){
+                foreach(var lp in players)if(!lp.Racing){
+                    if(!lp.car.basement)Follow(lp.car.p);
+                    if(!lp.driving)Follow(lp.pos);
+                }
+            }else if(!garage&&!train)Follow(s.p);
+            // Reserve a pedestrian buffer instead of half a saloon beyond the stripe.
+            if(walking&&!footBelow)Follow(foot,1.35f);
+            if(walking&&!partnerBelow)Follow(partner,1.35f);
             foreach(var other in job.agents){
                 if(other==a||other.cachedPosition.y<0||Vector3.Dot(f,other.cachedForward)<.78f)continue;
                 Follow(other.cachedPosition,HalfLength(other.kind));

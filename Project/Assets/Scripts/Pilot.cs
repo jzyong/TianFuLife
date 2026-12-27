@@ -1,6 +1,8 @@
 using UnityEngine;
 
 public partial class Chengdu {
+    const float LaneAlignment=.86f;
+    static bool ManagedApproach(Vector3 p)=>(p-Junction).sqrMagnitude<215*215||(p-Interchange).sqrMagnitude<215*215;
     // Speeds in m/s. Look through short map edges rather than braking at each node.
     float RouteSpeed(Vector3 pos,Vector3 direction,float cap,float dt){
         float target=Mathf.Min(cap,s.backing?2:14*(1-.65f*s.damage.loss));
@@ -17,7 +19,7 @@ public partial class Chengdu {
                     if(dot<.9986f){
                         // Approximate radius from the local chord and turn angle.
                         // Cap the chord on long, sharp, unrounded graph joins.
-                        float span=Mathf.Clamp(length,1.65f,6);
+                        float span=Mathf.Clamp(length,ManagedApproach(from)?1.65f:.55f,6);
                         float radius=span/Mathf.Sqrt(2*(1-dot));
                         float corner=dot<-.3f?1.35f:Mathf.Sqrt((Wet?2.1f:2.85f)*radius);
                         target=Mathf.Min(target,Mathf.Sqrt(corner*corner+4.6f*distance));
@@ -38,7 +40,7 @@ public partial class Chengdu {
         float unimpeded=target,nearest=float.PositiveInfinity;
         Agent waiting=null;
         foreach(var a in job.agents){
-            if(a.cachedPosition.y<0||Vector3.Dot(a.cachedForward,direction)<.86f)continue;
+            if(a.cachedPosition.y<0||Vector3.Dot(a.cachedForward,direction)<LaneAlignment)continue;
             var delta=Flat(a.cachedPosition)-pos;
             float ahead=Vector3.Dot(delta,direction);
             if(ahead<0||ahead>48||Mathf.Abs(Vector3.Dot(delta,Right(direction)))>1.96f)continue;
@@ -77,6 +79,21 @@ public partial class Chengdu {
         var delta=s.route[0]-pos;
         float dist=delta.magnitude;
         float heading=dist<.001f?s.yaw:Yaw(delta)+(s.backing?180:0);
+        // Follow a short forward chord spanning the next sample. Keep the
+        // wheel path and gear changes exact at parking and passing nodes.
+        bool follow=!garage&&!s.backing&&s.passNodes==0&&s.route.Count>1&&
+            (!s.parking||(pos-s.bay).sqrMagnitude>144);
+        if(follow){
+            float preview=Mathf.Clamp(Mathf.Abs(initial)*.28f,1.15f,3.6f);
+            var aim=s.route[0];float span=dist;
+            for(int i=1;i<s.route.Count&&span<preview&&i<8;i++){
+                var step=s.route[i]-aim;
+                if(Vector3.Dot(step,delta)<0)break;
+                aim+=Vector3.ClampMagnitude(step,preview-span);
+                span+=step.magnitude;
+            }
+            if((aim-pos).sqrMagnitude>.0001f)heading=Yaw(aim-pos);
+        }
         float diff=Mathf.DeltaAngle(s.yaw,heading);
         float goal=RouteSpeed(pos,delta.normalized,max,dt);
         if(Mathf.Abs(diff)>45)goal=Mathf.Min(goal,Mathf.Lerp(3,1,Mathf.InverseLerp(45,90,Mathf.Abs(diff))));
@@ -106,7 +123,10 @@ public partial class Chengdu {
         s.speed=initial+s.pilotAcceleration*dt;
         if(error*(goal-s.speed)<=0){s.speed=goal;s.pilotAcceleration=0;}
         s.steer=Mathf.MoveTowards(s.steer,Mathf.Clamp(diff/30,-1,1),dt*3.8f);
-        if(dist>.001f)s.yaw=Mathf.MoveTowardsAngle(s.yaw,heading,dt*120);
+        if(dist>.001f){
+            float rate=follow?Mathf.Clamp(Mathf.Abs(diff)*14f,0,85):120;
+            s.yaw=Mathf.MoveTowardsAngle(s.yaw,heading,dt*rate);
+        }
         bool stopping=s.backing||s.route.Count==1;
         // Do not advance along a forward edge until the reverse shift is complete.
         float travel=Mathf.Max(0,(initial+s.speed)*.5f*(s.backing?-1:1))*dt;

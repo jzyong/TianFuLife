@@ -7,11 +7,11 @@ using UnityEngine.Rendering.HighDefinition;
 public static class DriveFoliage {
     const int Size=512;
     const string Folder="Assets/Resources/Surfaces/";
-    static Texture2D Spray(){
+    static Texture2D Spray(bool fan=false){
         var random=new System.Random(4519);
         float Random(float lo,float hi)=>Mathf.Lerp(lo,hi,(float)random.NextDouble());
         var pixels=new Color32[Size*Size];
-        for(int i=0;i<pixels.Length;i++)pixels[i]=new Color32(106,137,67,0);
+        for(int i=0;i<pixels.Length;i++)pixels[i]=fan?new Color32(218,184,86,0):new Color32(106,137,67,0);
         Vector2 Dir(float a)=>new Vector2(Mathf.Sin(a),Mathf.Cos(a));
         void Paint(Vector2 a,Vector2 b,float half,Color tone,bool leaf){
             var axis=b-a;
@@ -33,6 +33,26 @@ public static class DriveFoliage {
                 c.a=1;pixels[y*Size+x]=c;
             }
         }
+        // A narrow petiole, two shallow lobes, radial veins and a notched margin.
+        void Fan(Vector2 start,float angle,float h,float shade){
+            var axis=Dir(angle);
+            var o=start+axis*(.33f*h);
+            Paint(start,o,1.04f,new Color(.46f,.344f,.16f),false);
+            float r=h*.72f,span=Random(.8f,1.11f);
+            for(int y=Mathf.Max(0,(int)(o.y-r-1));y<=Mathf.Min(Size-1,o.y+r+1);y++)
+                for(int x=Mathf.Max(0,(int)(o.x-r-1));x<=Mathf.Min(Size-1,o.x+r+1);x++){
+                    var q=new Vector2(x-o.x,y-o.y);
+                    float u=Vector2.Dot(axis,q);
+                    if(u<=0)continue;
+                    float a=Mathf.Atan2(axis.y*q.x-axis.x*q.y,u)/span;
+                    float t=q.magnitude/r;
+                    float edge=.96f-.17f*Mathf.Pow(a,4)-.16f*Mathf.Max(0,1-14*Mathf.Abs(a))+.023f*Mathf.Sin(a*30+o.x);
+                    if(Mathf.Abs(a)>1||t>edge)continue;
+                    float v=.76f+.22f*t+.065f*Mathf.Cos(37*a)+.061f*Mathf.Sin(6*a);
+                    var c=new Color(1f,.74f+.165f*shade,.118f+.19f*t)*((.72f+.48f*shade)*v);
+                    c.a=1;pixels[y*Size+x]=c;
+                }
+        }
         void Twig(Vector2 origin,float angle,float length,int depth){
             var end=origin+Dir(angle)*length;
             Paint(origin,end,depth==2?4:depth==1?2.6f:1.25f,new Color(.28f,.248f,.144f),false);
@@ -45,6 +65,10 @@ public static class DriveFoliage {
                     float scale=depth==2?.49f:.54f;
                     Twig(p,dir,scale*length*Random(.87f,1.13f)*(1-.45f*t),depth-1);
                 }else{
+                    if(fan){
+                        Fan(p,dir+Random(-.5f,.5f),Random(21,44),Mathf.Clamp01(Random(-.2f,.73f)+.51f*t));
+                        continue;
+                    }
                     float h=Random(20,43);
                     var tone=Color.Lerp(new Color(.19f,.347f,.162f),new Color(.66f,.755f,.343f),
                         Mathf.Clamp01(Random(-.27f,.53f)+.64f*p.y/Size));
@@ -55,7 +79,7 @@ public static class DriveFoliage {
         Twig(new Vector2(263,8),-.036f,359,2);
         Twig(new Vector2(262,76),.71f,182,1);
         var texture=new Texture2D(Size,Size,TextureFormat.RGBA32,true,false);
-        texture.name="Camphor";texture.wrapMode=TextureWrapMode.Clamp;
+        texture.name=fan?"Ginkgo":"Camphor";texture.wrapMode=TextureWrapMode.Clamp;
         texture.filterMode=FilterMode.Trilinear;texture.anisoLevel=2;
         texture.SetPixels32(pixels);texture.Apply();
         // Preserve leaf mass as alpha-tested fragments approach pixel size.
@@ -68,6 +92,8 @@ public static class DriveFoliage {
         return texture;
     }
     public static void Prepare(){
+        const string fanPath=Folder+"Ginkgo.asset";
+        if(!AssetDatabase.LoadAssetAtPath<Texture2D>(fanPath))AssetDatabase.CreateAsset(Spray(true),fanPath);
         string path=Folder+"Camphor.asset";
         var tex=AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         const string revision="Camphor-v2";

@@ -56,7 +56,8 @@ public partial class Chengdu {
         if(banks.Hits(h)&&!(onFoot&&(decks.Hits(h)||InLibrary(h.p))))return true;
         if(!onFoot&&walkOnly.Hits(h))return true;
         if(solids.Hits(h)||s.parking&&h.Hits(s.occupied))return true;
-        if(self!=null){
+        if(self!=null&&InLocal&&OccupiedLocal(h))return true;
+        if(self!=null&&!InLocal){
             if(!garage&&!train&&h.Hits(CarAt(s.p,s.yaw)))return true;
             if(walking&&!footBelow&&foot.y<1.94f&&h.Hits(Foot(foot)))return true;
             if(walking&&!partnerBelow&&partner.y<1.94f&&h.Hits(Foot(partner)))return true;

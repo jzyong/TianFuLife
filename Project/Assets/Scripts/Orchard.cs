@@ -8,17 +8,35 @@ public partial class Chengdu {
     const int OrchardMenu=7;
     sealed class Errand {
         public readonly int[] qty=new int[3];
+        // Each kind has its own stack: a return at the till goes back to the
+        // last shelf used for that kind, even after switching characters.
+        readonly int[,] source=new int[3,6];
+        public readonly int[,] taken=new int[4,3];
+        public void Change(int kind,int shelf,int delta){
+            if(delta==1&&count<6){
+                source[kind,qty[kind]++]=shelf;
+                taken[shelf,kind]++;
+            }else if(delta==-1&&qty[kind]>0){
+                taken[source[kind,--qty[kind]],kind]--;
+            }
+        }
         public int count=>qty[0]+qty[1]+qty[2];
         public int cost=>qty[0]*FruitPrice[0]+qty[1]*FruitPrice[1]+qty[2]*FruitPrice[2];
         public bool paid;
         public int loaded;
-        public void Clear(){paid=false;System.Array.Clear(qty,0,qty.Length);}
+        public void Clear(){paid=false;System.Array.Clear(qty,0,qty.Length);System.Array.Clear(taken,0,taken.Length);}
     }
     enum Stall { None, Left, Right, Till }
     static string Yuan(int fen)=>(fen/100)+"."+(fen%100).ToString("00");
     Errand order=>s.fruit;
     Transform groceryBag;
-    readonly Transform[] packed=new Transform[3];
+    Transform paperBag;
+    readonly Transform[] packed=new Transform[6];
+    readonly Mesh[] bagKinds=new Mesh[3];
+    readonly Renderer[,,] portions=new Renderer[4,3,6];
+    Renderer bottomFruit;
+    int shelf;
+    Errand displayedOrder;
     Renderer orchardDisplay;
     Stall stall;
     static Vector3 ShopDoor=Flat(Shop(-12,-2.67f));
@@ -49,13 +67,17 @@ public partial class Chengdu {
         // Both sides have the same three varieties. View the shelf on the
         // player's side from its aisle so labels are legible at child height.
         var side=stall==Stall.Right?1:-1;
-        var row=foot.x> -111?-1.23f:2.42f;
+        bool inside=foot.x< -111;
+        shelf=(side>0?2:0)+(inside?1:0);
         bool pay=stall==Stall.Till;
         float centre=pay?-10.33f:-12+side*2.4f;
-        float z=pay?4.79f:row;
-        cam.transform.position=Shop(centre+.19f,z-(pay?2.12f:1.91f),pay?1.72f:1.92f);
-        cam.transform.LookAt(Shop(centre+.67f,z-.05f,pay?1.2f:.93f));
-        cam.fieldOfView=pay?46:50;
+        float z=pay?4.79f:inside?2.42f:-1.23f;
+        // Reserve the right 406 HUD units for the basket. The interior lens
+        // stays just inside the window so mullions never cut across a label.
+        float offset=pay?.48f:.65f;
+        cam.transform.position=Shop(centre+offset,z-(pay?2.12f:inside?2.25f:2.45f),pay?1.72f:2.06f);
+        cam.transform.LookAt(Shop(centre+offset,z-.16f,pay?1.19f:.97f));
+        cam.fieldOfView=pay?46:inside?55:51;
         avatar.Visible(false);buddy.Visible(false);
         return true;
     }
@@ -66,11 +88,13 @@ public partial class Chengdu {
     void AddFruit(int id,int amount){
         if(menu!=OrchardMenu||order.paid||id<0||id>2)return;
         if(amount>0&&(stall==Stall.Till||order.count>=6))return;
-        order.qty[id]=Mathf.Clamp(order.qty[id]+amount,0,6-order.count+order.qty[id]);
+        order.Change(id,shelf,amount);
+        RefreshShelves();
     }
     bool PayFruit(){
         if(menu!=OrchardMenu||stall!=Stall.Till||order.count==0||order.paid)return false;
         order.paid=true;
+        PackOrder();
         if(IsGrocerPin)MarkPoint(null);
         LeaveStall();CarryFruit();return true;
     }
@@ -89,7 +113,7 @@ public partial class Chengdu {
             Tell("鲜果已放入后备厢   /   共 "+(order.loaded*.5f).ToString("0.0")+" kg");
         }
         if(walkers[0]!=null)walkers[0].shopping=false;
-        order.Clear();groceryBag.gameObject.SetActive(false);
+        ClearBasket();groceryBag.gameObject.SetActive(false);
     }
     // Calibrate in the rest pose before the first animation tick. Follow the
     // actual arm even when the boy becomes the leader. Gravity keeps the bag upright.
@@ -106,31 +130,68 @@ public partial class Chengdu {
     }
     void AttachBag(Transform market){
         groceryBag=Root("小满 · 纸袋",city);groceryBag.position=ShopBase;
+        paperBag=Root("牛皮纸",groceryBag);
         foreach(var r in market.GetComponentsInChildren<MeshRenderer>()){
-            if(r.name=="MarketGoods"){
-                orchardDisplay=r;
-                foreach(var m in r.sharedMaterials)if(m&&m.name.EndsWith("peel")){
-                    float gloss=m.name[..6] switch {
-                        "c72624" or "e94d30" or "a8192a" => .50f,
-                        "d3b94a" or "c0c544" or "ebcf66" => .28f,
-                        _ => .36f
-                    };
-                    m.SetFloat("_Smoothness",gloss);
-                }
+            if(r.name=="MarketGoods")orchardDisplay=r;
+            if(r.name=="FruitBase")bottomFruit=r;
+            if(r.name.StartsWith("Pick_")){
+                var key=r.name.Split('_');
+                portions[int.Parse(key[1]),int.Parse(key[2]),int.Parse(key[3])]=r;
             }
-            if(r.name!="OrchardBag"&&!r.name.StartsWith("Packed"))continue;
-            if(r.name.StartsWith("Packed"))packed[r.name[^1]-'0']=r.transform;
+            if(r.name=="OrchardBag")r.transform.SetParent(paperBag,true);
+            int kind=r.name switch {"Packed0"=>0,"Packed1"=>1,"Packed2"=>2,_=>-1};
+            if(kind<0)continue;
+            packed[kind]=r.transform;
+            bagKinds[kind]=r.GetComponent<MeshFilter>().sharedMesh;
             r.transform.SetParent(groceryBag,true);
         }
+        for(int i=3;i<packed.Length;i++)packed[i]=Instantiate(packed[0],groceryBag,false);
+        // The city loads before DriveState. Bind the order on the first UpdateGrocer.
         groceryBag.gameObject.SetActive(false);
+    }
+    void ClearBasket(){
+        order.Clear();
+        RefreshShelves();
+    }
+    void RefreshShelves(){
+        if(!orchardDisplay)return;
+        displayedOrder=order;
+        bottomFruit.enabled=orchardDisplay.enabled;
+        for(int row=0;row<4;row++)
+            for(int kind=0;kind<3;kind++)
+                for(int part=0;part<6;part++)
+                    portions[row,kind,part].enabled=orchardDisplay.enabled&&part>=order.taken[row,kind];
+    }
+    void PackOrder(){
+        int count=order.count;
+        paperBag.localScale=P(1,1,Mathf.Lerp(.94f,1.49f,(count-1)/5f));
+        int slot=0;
+        for(int kind=0;kind<3;kind++){
+            for(int n=0;n<order.qty[kind];n++){
+                var fruit=packed[slot];
+                int cols=slot<3?Mathf.Min(count,3):count-3;
+                float x=(slot%3-(cols-1)*.5f)*.084f;
+                float depth=count<=3?0:slot<3?-.041f:.041f;
+                fruit.localPosition=P(x,-.161f+count*.005f,depth);
+                fruit.GetComponent<MeshFilter>().sharedMesh=bagKinds[kind];
+                fruit.gameObject.SetActive(true);
+                slot++;
+            }
+        }
+        for(;slot<packed.Length;slot++)packed[slot].gameObject.SetActive(false);
     }
     void UpdateGrocer(){
         if(orchardDisplay){
             float dist=(cam.transform.position-Shop(-12,0)).sqrMagnitude;
-            if(orchardDisplay.enabled ? dist>51*51 : dist<46*46)orchardDisplay.enabled=!orchardDisplay.enabled;
+            bool near=orchardDisplay.enabled?dist<=51*51:dist<46*46;
+            if(near!=orchardDisplay.enabled||displayedOrder!=order){
+                orchardDisplay.enabled=near;
+                RefreshShelves();
+            }
+            FruitLighting(dist);
         }
         if(walking||groceryBag&&groceryBag.gameObject.activeSelf)CarryFruit();
-        if(!order.paid&&order.count>0&&!AtGrocer)order.Clear();
+        if(!order.paid&&order.count>0&&!AtGrocer)ClearBasket();
     }
     void CarryFruit(){
         if(!groceryBag)return;
@@ -141,8 +202,6 @@ public partial class Chengdu {
         if(!show)return;
         var adult=walkers[0];
         groceryBag.SetPositionAndRotation(adult.Grip,adult.root.rotation*Q(90));
-        for(int i=0;i<3;i++)if(packed[i].gameObject.activeSelf!=(order.qty[i]>0))
-            packed[i].gameObject.SetActive(order.qty[i]>0);
     }
     void FreshHint(float w){
         if(menu!=0||!walking||park)return;
@@ -188,7 +247,7 @@ public partial class Chengdu {
         TextAt(x+140,y+327,Yuan(order.cost)+" 元",25,pine,203,TextAnchor.MiddleRight);
         string hint=till?"游戏内模拟结账，不涉及真实付款":order.count==6?"已选满，前往店内右后方的收银台":"数字键加购，按住 Shift 减少";
         TextAt(x+23,y+373,hint,15,leaf,331);
-        if(Press(22,411,103,"清空",ColorOf("e7dec5"),pine,order.count>0))order.Clear();
+        if(Press(22,411,103,"清空",ColorOf("e7dec5"),pine,order.count>0))ClearBasket();
         if(Press(136,411,209,till?"确认结账   Enter":"选好返回   Enter",pine,paper,!till||order.count>0)){
             if(till)PayFruit();else LeaveStall();
             return;

@@ -21,7 +21,7 @@ public partial class Chengdu {
         var root=Model(city,"Market",ShopBase);
         root.localRotation=Q(-90)*root.localRotation;
         foreach(var r in root.GetComponentsInChildren<MeshRenderer>()){
-            if(r.name is "MarketDetail" or "MarketGoods" or "MarketFit"){
+            if(r.name is "MarketDetail" or "MarketGoods" or "MarketFit" or "FruitBase" || r.name.StartsWith("Pick_")){
                 r.gameObject.layer=DetailLayer;
                 if(r.name!="MarketFit")r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
@@ -72,6 +72,28 @@ public partial class Chengdu {
             Planting(trim,bed+P(0,.42f,-1.13f),Vector3.forward,19,1.37f);
         }
         b.Bake(this,"万东北一路 · 店前步道",city);
+    }
+    // Shallow pools of light stay under the awning. At dusk the street
+    // lighting rig supplies the main illumination, so only keep a small fill.
+    readonly Light[] fruitSpots=new Light[3];
+    void FruitLighting(float sqDistance){
+        float fade=1-Mathf.InverseLerp(14,24,Mathf.Sqrt(sqDistance));
+        for(int i=0;i<fruitSpots.Length;i++){
+            var lamp=fruitSpots[i];
+            if(fade==0){if(lamp)lamp.enabled=false;continue;}
+            if(!lamp){
+                var source=Root("小满 · 陈列灯",city).gameObject;
+                lamp=fruitSpots[i]=source.AddComponent<Light>();
+                lamp.type=LightType.Point;
+                source.AddComponent<HDAdditionalLightData>();
+                lamp.shadows=LightShadows.None;
+                lamp.color=new Color(1,.876f,.712f);
+                lamp.range=i==2?4.3f:2.85f;
+                lamp.transform.position=i==2?Shop(-11.6f,2.84f,2.8f):Shop(-12+(i==0?-2.25f:2.25f),-1.85f,2.37f);
+            }
+            lamp.enabled=true;
+            lamp.intensity=fade*(i==2?18600:11500)*(s.sky==3?.23f:1);
+        }
     }
     // Clip above low displays only up to their true height. Test lintels,
     // awnings and the roof separately from the ground navigation grid.

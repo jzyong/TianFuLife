@@ -71,6 +71,14 @@ public partial class Chengdu {
             MapStroke(Local(a),Local(b),9,stroke);MapStroke(Local(b),Local(c),9,stroke);
             MapStroke(Local(c),Local(d),9,stroke);MapStroke(Local(d),Local(a),9,stroke);
         }else{
+            if(MapEye.z>6300||MapEye.z< -8000){
+                Color32 water=ColorOf("175878");
+                foreach(var t in mapWater){
+                    if(Mathf.Max(t.a.z,Mathf.Max(t.b.z,t.c.z))<MapEye.z-132||
+                       Mathf.Min(t.a.z,Mathf.Min(t.b.z,t.c.z))>MapEye.z+132)continue;
+                    MapFill(mapPixels,MapWidth,MapHeight,Local(t.a),Local(t.b),Local(t.c),water);
+                }
+            }
             var id=Index(MapEye);
             for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
                 if(!tiles.TryGetValue(id+new Vector2Int(i,j),out var tile))continue;
@@ -78,6 +86,7 @@ public partial class Chengdu {
                     if((street.a-MapEye).sqrMagnitude<85000)MapStroke(Local(street.a),Local(street.b),street.w*.84f,stroke);
                 }
             }
+            RiverWays(true);
             if(MapEye.magnitude<180)MapStroke(Local(GateNode),Local(XZ(38,0)),10,ColorOf("95aeb8"));
         }
         var prev=s.p;
@@ -116,17 +125,19 @@ public partial class Chengdu {
         TextAt(0,y+36,GameTitle,76,warm,w,TextAnchor.MiddleCenter);
         warm.a=fadeOut*Mathf.SmoothStep(0,1,(elapsed-.32f)/.6f);
         TextAt(0,y+146,Tagline,24,warm,w,TextAnchor.MiddleCenter);
+        TextAt(0,y+202,"F2 / START   本地同游     ·     F3   单人航拍",16,amber,w,TextAnchor.MiddleCenter);
     }
 
     void OnGUI(){
         if(Event.current.type==EventType.Layout)return;
-        if(body==null||inspecting||hideHud&&menu==0)return;
+        if(body==null||inspecting||hideHud&&menu==0&&!lobby&&!InLocal&&!flying)return;
         if(label==null){
             uiFont=Resources.Load<Font>("DriveSans");
             label=new GUIStyle(GUI.skin.label){font=uiFont,clipping=TextClipping.Clip};
         }
         float scale=Screen.height/720f,w=Screen.width/scale;
         GUI.matrix=Matrix4x4.Scale(new Vector3(scale,scale,1));
+        if(LocalHud(w))return;
         if(openingVisible){
             if(Event.current.type!=EventType.Repaint)return;
             // Start on the first rendered frame, after the world has loaded.
@@ -178,17 +189,61 @@ public partial class Chengdu {
                 TextAt(41,110,"芙蓉岛公园   /   "+(foot.y>5?"屋顶观景台":foot.y>.17f?(foot.x< -1340?"花园坡道":foot.z>7160&&foot.x< -1302?"北桥":"东桥"):OnIsland(foot)?"林间步道":"岸边入口"),16,Gold);
              }else if(!footBelow&&(InHall(foot)||!tourDone&&Flat(foot-ExpoGate).sqrMagnitude<132*132)){
                 HallHud();
+            }else if(!footBelow&&ReadingDeck(foot)){
+                RectFill(24,106,352,38,Ink);
+                TextAt(41,110,seatProgress>0?"银杏书亭   /   E 起身   C 视角":NearbyBench()>=0?"银杏书亭   /   E 一起坐下":"银杏书亭   /   入内到长椅前",16,Gold);
+            }else if(!footBelow&&visibleFans>0&&foot.x< -3280&&foot.x> -5005&&
+                      Mathf.Abs(foot.z-(10021+(foot.x+3300)*.031f))<23){
+                RectFill(24,106,352,38,Ink);
+                TextAt(41,110,golden?"交子大道    /    U  切换银杏青叶":"交子大道    /    U  切换银杏金叶",16,Gold);
+            }else if(!footBelow&&Flat(foot-ScreenCentre).sqrMagnitude<125*125){
+                var p=CentreUV(foot);
+                RectFill(24,106,370,38,Ink);
+                string hint=AtSeaScreen()?"环球中心    /    "+tideNames[tideTheme]+"    E  切换海景":
+                    Mathf.Abs(p.z)>33?"环球中心    /    沿广场走到大屏正前方":
+                    p.x<249?"环球中心    /    后退至广场中央看海景":"环球中心    /    走近广场大屏";
+                TextAt(41,110,hint,16,Gold);
             }else if(!footBelow&&Flat(foot-twinAxis).sqrMagnitude<145*145){
                 RectFill(24,106,352,38,Ink);
                 string hint=seatProgress>0?"双塔观景座   /   E 起身   C 视角":NearbyBench()>=0?"双塔观景座   /   E 一起坐下":
                     foot.x< -3220?"天府双塔   /   穿过两塔到林荫道尽头":"天府双塔   /   回望双塔   K 切换天色";
                 TextAt(41,110,hint,16,Gold);
+            }else if(!footBelow&&foot.y<.18f&&foot.z>7455&&foot.z<7830&&foot.x< -1500&&foot.x> -1810){
+                RectFill(24,106,366,38,Ink);
+                var offset=Flat(watersideSeats[0].p-foot);
+                for(int i=1;i<watersideSeats.Length;i++){
+                    var d=Flat(watersideSeats[i].p-foot);
+                    if(d.sqrMagnitude<offset.sqrMagnitude)offset=d;
+                }
+                bool stage=(stageMark-foot).sqrMagnitude<offset.sqrMagnitude;
+                if(stage)offset=Flat(stageMark-foot);
+                float bearing=Mathf.DeltaAngle(lookYaw,Yaw(offset));
+                string hint=AtTheatre()?(storyTime<0?"渔火水岸   /   E 看故事《小鱼问路》":"渔火水岸   /   E 收起故事"):
+                    seatProgress>0?"府滨北路   /   E 起身   C 视角":NearbyBench()>=0?"府滨北路   /   E 一起坐下":
+                    "府滨北路   /   "+(stage?"鱼灯舞台":"观景亭")+"   "+(Mathf.Abs(bearing)>130?"后方":bearing>30?"右侧":bearing< -30?"左侧":"前方")+"   "+DistanceText(offset.magnitude);
+                if(storyTime>=0&&menu==0)TaleCaption(w);
+                TextAt(41,110,hint,16,Gold);
+            }else if(!footBelow&&foot.y<.18f&&Flat(foot-reedOrigin).sqrMagnitude<66*66){
+                RectFill(24,106,364,38,Ink);
+                string hint=seatProgress>0?"江滩公园   /   E 起身   C 视角":NearbyBench()>=0?"江滩公园   /   E 一起坐下":
+                    "江滩公园   /   沿江观景座   "+Flat(foot-reedOrigin).magnitude.ToString("0")+" m";
+                TextAt(41,110,hint,16,Gold);
+            }else if(CreekActive){
+                RectFill(24,106,292,38,Ink);
+                TextAt(41,110,foot.y>.17f?"江滩公园   /   水上木桥":
+                    foot.x< -1760?"世纪城路   /   江滩公园入口":"江滩公园   /   双桥步道",16,Gold);
             }else if(!footBelow&&Flat(foot-Places[10]).sqrMagnitude<440*440){
                 Vector3 offset=Flat(Places[10]-foot);
                 float bearing=Mathf.DeltaAngle(lookYaw,Yaw(offset));
                 RectFill(24,106,292,38,Ink);
                 string label=foot.y>.2f?"五岔子大桥   /   锦江": "五岔子大桥   "+(Mathf.Abs(bearing)>130?"后方":bearing>30?"右侧":bearing< -30?"左侧":"前方")+"   "+offset.magnitude.ToString("0")+" m";
                 TextAt(41,110,label,16,Gold);
+                if(foot.y<.18f&&Flat(foot-reedOrigin).sqrMagnitude<185*185){
+                    var v=Flat(reedOrigin-foot);
+                    float parkAngle=Mathf.DeltaAngle(lookYaw,Yaw(v));
+                    RectFill(24,146,292,38,Ink);
+                    TextAt(41,150,"江滩公园   "+(Mathf.Abs(parkAngle)>130?"后方":parkAngle>30?"右侧":parkAngle< -30?"左侧":"前方")+"   "+v.magnitude.ToString("0")+" m",16,Gold);
+                }
             }
             if(!footBelow&&(foot-BookOrigin).sqrMagnitude<220*220){
                 var entrance=BookPoint(6,0,-22);
@@ -211,13 +266,25 @@ public partial class Chengdu {
             }
             return;
         }
-        RearDisplay(w/2);
+
         RectFill(24,24,300,72,Ink);RectFill(24,24,4,72,Mint);
         TextAt(42,30,Modes[mode]+"  /  "+Levels[quality]+"  /  "+SkyName,14,Mint);
         TextAt(42,54,train?RailLabel():road,21,Color.white,275);
-        RectFill(w-238,24,214,72,Ink);
-        TextAt(w-220,30,Fleet[s.car],17,Color.white);
-        TextAt(w-220,57,(s.parked?"泊车完成":s.pilot?"AI  /  "+StopName(s.destination):s.route.Count>0?"手动  /  "+StopName(s.destination):Views[s.view]),14,Gold);
+        string status=s.parked?"泊车完成":s.pilot?"AI  /  "+StopName(s.destination):
+                      s.route.Count>0?"手动  /  "+StopName(s.destination):Views[s.view];
+        if(RearVisible){
+            // Keep the vanishing point and overhead destination signs unobstructed.
+            float centre=w-190;
+            RearDisplay(centre);
+            RectFill(centre-166,190,332,34,Ink);
+            RectFill(centre-166,190,4,34,Mint);
+            TextAt(centre-152,193,Fleet[s.car],15,Color.white,56);
+            TextAt(centre-97,193,status,15,Gold,249,TextAnchor.MiddleRight);
+        }else{
+            RectFill(w-238,24,214,72,Ink);
+            TextAt(w-220,30,Fleet[s.car],17,Color.white);
+            TextAt(w-220,57,status,14,Gold);
+        }
         if(!train){
             if(Event.current.type==EventType.Repaint)Mini(24,506);
             LimitDisplay(w);
@@ -249,7 +316,7 @@ public partial class Chengdu {
         TextAt(w-328,657,"© OpenStreetMap contributors  ·  ODbL",11,Color.white,309,TextAnchor.MiddleRight);
         string tip=Time.unscaledTime<noteEnd?note:Hint();
         if(tip!=""){
-            float y=RearVisible?197:114;
+            float y=w>=930?608:250;
             RectFill(w/2-217,y,434,40,Ink);TextAt(w/2-217,y+5,tip,16,Gold,434,TextAnchor.MiddleCenter);
         }
         if(menu==0)return;

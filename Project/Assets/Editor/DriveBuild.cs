@@ -45,6 +45,14 @@ public static class DriveBuild {
     public static void Windows()=>Build(BuildTarget.StandaloneWindows64,"Windows/TianfuLife.exe");
     static void Build(BuildTarget target,string relative){
         DriveSurfaces.Prepare();
+        // A fresh Library can import the SUV before the HDRP shaders are available.
+        const string vehicle="Assets/Resources/RiverSUV.suvmesh";
+        if(!AssetDatabase.LoadAssetAtPath<GameObject>(vehicle)){
+            AssetDatabase.ImportAsset(vehicle,ImportAssetOptions.ForceUpdate|ImportAssetOptions.ForceSynchronousImport);
+            if(!AssetDatabase.LoadAssetAtPath<GameObject>(vehicle))
+                throw new InvalidOperationException("RiverSUV import failed. Check HDRP/Lit and HDRP/Unlit before building.");
+            Debug.Log("Recovered RiverSUV after initial shader import");
+        }
         var root=Environment.GetEnvironmentVariable("DRIVE_BUILD_ROOT")??"../Builds";
         var output=Path.GetFullPath(Path.Combine(root,relative));
         Directory.CreateDirectory(Path.GetDirectoryName(output));

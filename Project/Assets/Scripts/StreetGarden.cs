@@ -7,7 +7,8 @@ public partial class Chengdu {
     readonly Grid paving=new Grid();
     readonly List<(Vector3 a,Vector3 b,Vector3 c,Vector3 d)> bendSlabs=new();
     bool OnBendSlab(Vector3 p){
-        if(p.x< -510||p.x> -45||p.z< -280||p.z>190)return false;
+        bool local=p.x>=-510&&p.x<=-45&&p.z>=-280&&p.z<=190;
+        if(!local&&(p.z<6540||p.z>7740||p.x< -2210||p.x> -1720))return false;
         foreach(var q in bendSlabs){
             if((Flat(p)-q.a).sqrMagnitude>36)continue;
             float a=CrossXZ(q.b-q.a,p-q.a),b=CrossXZ(q.c-q.b,p-q.b);
@@ -36,8 +37,10 @@ public partial class Chengdu {
             float y=RetailGround(point);
             if(y>.05f)return y;
         }
+        if(ReadingDeck(point))return .133f;
+        if(point.x> -3297.1f&&point.x< -3291.82f&&point.z>10010.55f&&point.z<10017.14f)return .068f;
         bool paved=paving.Hits(new Hull(point,0,.012f,.012f))||OnBendSlab(point);
-        return paved ? .133f-WalkDrop(point) : .04f;
+        return paved ? .133f-WalkDrop(point)-SchoolDrop(point) : .04f;
     }
     bool FitsBed(Vector3 p,Vector3 f){
         var right=Right(f);

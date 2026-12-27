@@ -6,7 +6,7 @@ public partial class Chengdu {
     // All distances are in metres from one carriageway's shifted centre.
     static bool JiaoziStreet(Street r)=>r.name is "交子大道" or "交子北一路" or "交子南一路";
     static bool InFinanceCrossing(Vector3 p)=>p.x> -3326&&p.x< -3292&&p.z>9998&&p.z<10044;
-    static bool Landscaped(Street r)=>JiaoziStreet(r)||r.name=="乐学巷"||r.name=="万东北一路"||r.name=="夔州大道"&&r.one&&((r.a-Interchange).sqrMagnitude<620||(r.b-Interchange).sqrMagnitude<620)||r.SixLane&&
+    static bool Landscaped(Street r)=>r.century||JiaoziStreet(r)||r.name=="志学巷"||r.name=="乐学巷"||r.name=="万东北一路"||r.name=="夔州大道"&&r.one&&((r.a-Interchange).sqrMagnitude<620||(r.b-Interchange).sqrMagnitude<620)||r.SixLane&&
         (r.name=="定安路"||r.name=="锦翰路"&&Mathf.Abs((r.a.z+r.b.z)*.5f)<900);
     readonly Dictionary<(string,Vector3),Street> vergeIncoming=new(),vergeOutgoing=new();
     void MapVerges(){
@@ -30,7 +30,9 @@ public partial class Chengdu {
         var start=Joint(road,before);var end=Joint(road,after);
         int cells=Mathf.Max(1,Mathf.CeilToInt(length/1.6f));
         float step=length/cells,yaw=Yaw(f);
-        bool lane=LexueMouth(road);
+        bool lane=LexueMouth(road),academy=road==schoolRoad;
+        float Dip(int j,int sign)=>lane?RampWeight(length-j*step):
+            academy?SchoolDip(j*step,sign>0):0;
         for(int sign=1;sign>= (road.one?1:-1);sign-=2){
             float edge=road.w*.5f;
             Vector3 n=right*sign;
@@ -46,7 +48,7 @@ public partial class Chengdu {
                 if((p-Interchange).sqrMagnitude<16*16||InApron(p)||(p-Junction).sqrMagnitude<18*18)return false;
                 var probe=new Hull(p,yaw,1.46f,step*.54f);
                 if(!roadSurface.Hits(probe))return true;
-                if(!WanBend(road)||cells<3)return false;
+                if(!(WanBend(road)||road.century)||cells<3)return false;
                 var continuation=i==0&&!float.IsNaN(road.seamIn)?before:
                                  i==cells-1&&!float.IsNaN(road.seamOut)?after:null;
                 if(continuation==null||roadSurface.First(probe,out _,continuation))return false;
@@ -67,7 +69,7 @@ public partial class Chengdu {
                         // Keep the mitred slab endpoints at bends. Index the
                         // centre run between them for walking height queries.
                         var a=At(i,1.56f);var z=At(i+1,1.56f);
-                        if(WanBend(road)&&(i==0||i==cells-1)){
+                        if((WanBend(road)||road.century)&&(i==0||i==cells-1)){
                             if(roadSurface.Hits(new Hull((At(i,1.53f)+At(i+1,1.53f))*.5f,yaw,1.46f,step*.54f)))restoredSlabs++;
                             // Near the mitre, rectangular centre probes alone
                             // leave a wedge on the outside of the turn.
@@ -77,8 +79,8 @@ public partial class Chengdu {
                         prev=ok;ok=next;continue;
                     }
                     var trim=b.Trim(p);
-                    float dip=lane?RampWeight(length-i*step):0;
-                    float dipNext=lane?RampWeight(length-(i+1)*step):0;
+                    float dip=Dip(i,sign);
+                    float dipNext=Dip(i+1,sign);
                     Vector3 V(int j,float offset,float y){
                         float t=j==i?dip:dipNext;
                         if(t>0&&y>.01f){
@@ -95,7 +97,11 @@ public partial class Chengdu {
                     Band(b,"bbc0b8",0,.128f,.046f,.154f);
                     Band(b,"bbc0b8",.046f,.154f,.219f,.154f);
                     if(dip+dipNext>0){
-                        Band(b,"a2a4a3slate",.219f,.133f,1.63f,.133f);
+                        // Break at the tactile edges too. A long diagonal across a
+                        // twisted slab cuts through the raised guide ribs.
+                        Band(b,"a2a4a3slate",.219f,.133f,.69f,.133f);
+                        Band(b,"a2a4a3slate",.69f,.133f,1.02f,.133f);
+                        Band(b,"a2a4a3slate",1.02f,.133f,1.63f,.133f);
                         Band(b,"a2a4a3slate",1.63f,.133f,3.12f,.133f);
                     }else Band(b,"a2a4a3slate",.219f,.133f,3.12f,.133f);
                     Band(b,"747b79",3.12f,.133f,3.12f,.001f);
@@ -105,20 +111,21 @@ public partial class Chengdu {
                     if(dip==0){
                         trim.Strip("747b79",At(i,.22f),At(i,3.1f),.018f,.139f);
                         trim.Strip("747b79",At(i,0),At(i,.21f),.023f,.156f);
-                    }else if(dipNext>.99f){
+                    }else if(dip>.99f&&dipNext>.99f&&(!academy||Mathf.Abs((i+.5f)*step-schoolStation)<step)){
                         Band(b,"cca462",.26f,.14f,.68f,.14f);
                         for(int k=0;k<13;k++)for(int j=0;j<3;j++){
                             float w=.34f+j*.12f;
                             trim.Box("e6c788",V(i,w,.145f)+f*(step*(k+.5f)/13),P(.055f,.009f,.055f),yaw);
                         }
                     }
-                    if(i%8==4){
+                    if(i%8==4&&dip+dipNext==0){
                         var grate=p-n*.108f;
                         trim.Box("374047",grate+Vector3.up*.029f,P(.188f,.012f,.66f),yaw);
                         for(int k=-3;k<=3;k++)trim.Box("858580",grate+f*k*.084f+Vector3.up*.036f,P(.153f,.008f,.032f),yaw);
                     }
                     // Recessed, low planting only. Keep corners, crossing sightlines and B2 free.
-                    if(prev&&next&&(p-Interchange).sqrMagnitude>33*33&&(p-Junction).sqrMagnitude>27*27&&
+                    if(prev&&next&&!ReadingDeck(p+n*3.86f)&&(!road.century||!parkTrails.Hits(new Hull(p+n*3.86f,yaw,.7f,step*.55f)))&&(!academy||sign>0&&Mathf.Abs(Vector3.Dot(p-schoolStop,f))>9)&&
+                       (p-Interchange).sqrMagnitude>33*33&&(p-Junction).sqrMagnitude>27*27&&
                        !RetailEdge(p+n*3.86f)&&!StationCourt(p+n*3.86f)&&(p-GateNode).sqrMagnitude>19*19&&
                        (p-XZ(-120.4f,70.26f)).sqrMagnitude>11*11&&
                        !roadSurface.Hits(new Hull(p+n*3.92f,yaw,.86f,step))){
@@ -151,8 +158,13 @@ public partial class Chengdu {
             var crown=along+up*height*(1.04f+.081f*Mathf.Cos(t));
             trim.Spray("89a267spray",crown,f*.45f,r*radius*.94f+up*(.14f*Mathf.Cos(t)),up);
             for(int side=-1;side<=1;side+=2){
+                // Layer a low vertical skirt over the opaque core. The upper
+                // shoots flare out, leaving the base bare at pedestrian height.
+                var normal=r*side;
+                var skirt=along+normal*(radius*(.981f+.048f*Mathf.Sin(6*t)))+up*(height*.5f);
+                trim.Spray("63855aspray",skirt,f*(.46f+.055f*Mathf.Cos(t)),up*(height*.61f)+normal*.045f,normal);
                 var axis=(r*side*(.82f+.43f*Mathf.Sin(t))+up).normalized;
-                var mid=along+r*side*radius*(.67f+.14f*Mathf.Cos(t))+up*height*(.74f+.16f*Mathf.Sin(3*t));
+                var mid=along+r*side*radius*(.87f+.113f*Mathf.Cos(t))+up*height*(.72f+.13f*Mathf.Sin(3*t));
                 trim.Spray(Mathf.Sin(phase*.11f)>.63f?"b96547spray":"89a267spray",mid,f*.48f,axis*.42f,axis);
             }
         }
