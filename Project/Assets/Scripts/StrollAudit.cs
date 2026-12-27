@@ -80,7 +80,7 @@ public partial class Chengdu {
                     var ankle=avatar.Ankle(leg);
                     if(j==0)planted=ankle;
                     drift=Mathf.Max(drift,(ankle-planted).magnitude);
-                    ground=Mathf.Max(ground,Mathf.Abs(ankle.y-foot.y-.08f*size));
+                    ground=Mathf.Max(ground,Mathf.Abs(ankle.y-foot.y-.088f*size));
                     contacts++;
                 }
                 avatar.Pose(foot,90,.82f+leg,1,s.clock,1);

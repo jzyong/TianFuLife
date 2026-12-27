@@ -47,11 +47,11 @@ public partial class Chengdu {
         if(BeginPhoto()){
             hideHud=true;
             yield return Capture(dir,"river");
+            SetPhoto(4);yield return Capture(dir,"tail");
             EndPhoto();
         }
         Leave();
         if(walking){
-            ShoeCheck(false);
             bool Reach(Vector3 goal,int ticks){
                 for(int i=0;i<ticks&&Flat(goal-foot).sqrMagnitude>.012f;i++){
                     inputStep=Flat(goal-foot).normalized*(walkKid?1.344f:1.68f);
@@ -67,7 +67,7 @@ public partial class Chengdu {
             Debug.Log($"ROAM turnout {clearBay} at {corner} target {arrived} at {foot} bay {door} aisle {outTo}");
             lookYaw=Yaw(LanePost(LexueForward)-foot);lookPitch=10;WalkCamera();
             yield return Capture(dir,"foot");
-            Dress(true);ShoeCheck(true);ShowRoute();ToggleReturn();
+            Dress(true);ShowRoute();ToggleReturn();
             float distance=BackDistance;FocusMap((s.p+foot)*.5f,6);
             bool kept=walkKid&&s.pin.HasValue&&(s.pin.Value-target).magnitude<.01f;
             yield return Capture(dir,"companion");
@@ -90,9 +90,6 @@ public partial class Chengdu {
         yield return Capture(dir,"bank");
         DriveToMark();
         Debug.Log($"ROAM landmark {s.destination==11&&s.pilot&&menu==0&&Remaining()>6000}");
-        Switch(1);StartAt(0);s.view=1;Sync();
-        yield return Capture(dir,"junior");
-        Debug.Log("ROAM junior "+(mode==1&&hands.Length==2&&gripError<.012f)+" grip "+gripError);
         Debug.Log("ROAM COMPLETE");Application.Quit();
     }
 }

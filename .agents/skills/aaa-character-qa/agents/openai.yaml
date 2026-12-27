@@ -1,0 +1,4 @@
+interface:
+  display_name: "3A 角色 · 质量验收"
+  short_description: "只读核查角色骨架、面部变形与贴图坐标，安排多视角和动作复检"
+  default_prompt: "请用 $aaa-character-qa 只读检查 TianfuLife 的四份角色源文件，列出已验证的问题和需要目检的项目。"

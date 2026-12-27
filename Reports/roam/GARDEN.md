@@ -1,6 +1,6 @@
-# 天府人间 · P1 驾驶与街景更新
+# 成都驾驶 · P1 驾驶与街景更新
 
-完整解压后运行 TianfuLife。默认车辆为白色 SUV。操作详见 README.md，锦江绿道与街区路线见 RIVERS.md 和 STREETS.md。
+完整解压后运行 TianfuLife。默认车辆沿用 白色 SUV。操作详见 README.md，锦江绿道与街区路线见 RIVERS.md 和 STREETS.md。
 
 ## 本次试驾
 

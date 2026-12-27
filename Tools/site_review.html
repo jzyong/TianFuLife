@@ -1,0 +1,148 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>天府人间 · 建筑与道路资料图</title>
+<style>
+*{box-sizing:border-box}body{background:#0d181e;color:#e6f3ef;font:15px/1.62 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;margin:0 auto;padding:24px 3vw;max-width:1760px}
+header,nav,footer,aside,section{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header,footer{justify-content:space-between;border-bottom:1px solid #294047;padding-bottom:16px}
+a,header b{color:#8fe4c7;text-decoration:none}header b{font:600 13px monospace;letter-spacing:.12em}h1{font-size:clamp(24px,3vw,36px);font-weight:550;margin:18px 0 0}
+p,small,footer,aside{color:#a9bdc2;font-size:14px}p{margin:6px 0 18px}
+button,select{color:#eff5f4;font:inherit;border:1px solid #415860;border-radius:6px;background:#14262d;padding:7px 13px;cursor:pointer}
+button:hover,button:focus,select:focus{border-color:#9fe3ce}button[aria-pressed=true]{color:#0b1e22;background:#95dec7;border-color:#95dec7}
+select{max-width:min(100%,340px)}nav{gap:8px;margin:14px 0}
+main{position:relative;border:1px solid #324a51;border-radius:10px;overflow:hidden;background:#142329}
+canvas{display:block;width:100%;height:clamp(420px,59vh,900px);cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+aside{padding:13px 0;gap:20px}aside span:before{display:inline-block;content:"";width:10px;height:10px;margin-right:7px;border-radius:2px;background:var(--dot)}
+section{position:absolute;right:12px;top:12px;flex-direction:column;gap:6px}section button{width:42px;background:#0e1d23dd;font:21px monospace}
+output{display:block;position:absolute;left:16px;top:12px;background:#0c1b21ee;border-radius:5px;border-left:3px solid #8fe4c7;max-width:70%;padding:10px 14px;pointer-events:none}output strong{display:block;font-size:17px}
+footer{border-top:1px solid #294047;border-bottom:0;padding-top:15px;font-size:13px}input{accent-color:#85dcbd}label{margin-left:auto}
+</style>
+<header><b>LIFE IN TIANFU　 /　 P1　 0.8.0</b><a href="index.html#courtyard">返回实机图集 ↗</a></header>
+<h1>从本草荟到成都南部</h1>
+<p>图中可检查 785 处按公开轮廓建模的建筑。286 处带有楼层信息。省略其他推测楼群和部分无名道路，空白处不代表现实空地。</p>
+<nav id="views"></nav>
+<main><canvas id="map" tabindex="0" aria-label="建筑资料图，可用方向键平移，加减号缩放"></canvas><section><button id="plus" aria-label="放大">+</button><button id="minus" aria-label="缩小">−</button></section>
+<output id="info"><strong>三利麓山城本草荟</strong><small>公开地块内推测布局 · 可点选楼栋</small></output></main>
+<aside><span style="--dot:#7adfc3">公开轮廓及楼层</span><span style="--dot:#7caad6">公开轮廓，估算层高与层数</span><span style="--dot:#efba77">游戏推测布局</span><span style="--dot:#7b977a">地块边界</span><span style="--dot:#39859d">兴隆湖</span><span style="--dot:#f3cf8f">书店步道与栈道</span><label><input type="checkbox" id="guess" checked> 显示推测布局</label></aside>
+<p id="bayGuide" hidden>按 M 选择兴隆湖书店，停稳按 E 下车。沿金色步道向北走到入口广场，往西可上约 96 米的栈道。　<a href="bookstore.png">临水立面 ↗</a>　<a href="bookRoof.png">曲面屋顶 ↗</a>　<a href="boardwalk.png">栈道 ↗</a></p>
+<footer><span>滚轮缩放 · 拖动平移 · 北向上 · 游戏近似坐标，仅用于核对模型</span><span>© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>　/　ODbL　/　<a href="../NOTICE.md">资料来源与估算方法</a></span></footer>
+<script>
+const db=/*DATA*/;
+const el=id=>document.getElementById(id),canvas=el('map'),ctx=canvas.getContext('2d');
+let cx=0,cz=0,scale=1,width,height,picked=null,active=-1,drag=null;
+const scenes=[['本草荟',0,0,272],['万安站',52,254,504],['天府六小',-301,67,302],['麓山街区',-453,-1060,526],['金融城',-3317,10007,1210],['兴隆湖书店',-1964,-10900,220],['全域',-1570,780,26600]];
+const select=document.createElement('select');
+select.setAttribute('aria-label','跳转到有名称的公开建筑');
+select.add(new Option('查找有名称的建筑',-1));
+const items=[];
+for(const [key,clr] of [['parcels','#7b977a'],['mapped','#7adfc3'],['estimates','#efba77']]){
+ for(const [name,l,ring] of db[key]){
+  const xs=ring.map(v=>v[0]),zs=ring.map(v=>v[1]),x1=Math.min(...xs),x2=Math.max(...xs),z1=Math.min(...zs),z2=Math.max(...zs);
+  const path=new Path2D();for(const [x,z] of ring)path.lineTo(x,z);path.closePath();
+  items.push({key,name,l,path,clr:key==='mapped'&&!l?'#7caad6':clr,x1,x2,z1,z2,x:(x1+x2)/2,z:(z1+z2)/2})
+ }
+}
+for(const [i,row] of items.map((r,i)=>[i,r]).filter(([,r])=>r.key==='mapped'&&r.name).sort((a,b)=>a[1].name.localeCompare(b[1].name,'zh-CN'))){
+ select.add(new Option(row.name+' · '+(row.l?row.l+' 层':'估算'),i))
+}
+function info(a){
+ picked=a;
+ const title=document.createElement('strong'),detail=document.createElement('small');
+ title.textContent=a?.name||(a?'未标名建筑':'道路与地块');
+ detail.textContent=a?.name==='中信书店'?'公开轮廓定位 · 12 × 40 米游戏外景 · 屋面曲率为推测':a?(a.key==='mapped'?'公开建筑轮廓 · '+(a.l?'资料标注 '+a.l+' 层':'缺少楼层标记，游戏估算'):a.key==='estimates'?'游戏推测位置'+(a.l?' · 拟设 '+a.l+' 层':' · 外观为创作'):'公开地块边界 · 楼位未经测量'):'点选轮廓查看资料来源';
+ el('info').replaceChildren(title,detail)
+}
+function areaPath(rings){
+ const path=new Path2D()
+ for(const ring of rings){
+  ring.forEach(([x,z],i)=>i?path.lineTo(x,z):path.moveTo(x,z))
+  path.closePath()
+ }
+ return path
+}
+const lake=areaPath(db.lake),plaza=areaPath(db.paths.filter(([k])=>k==='A').map(row=>row[2]))
+function draw(){
+ const ratio=Math.min(devicePixelRatio||1,2);
+ ctx.setTransform(ratio,0,0,ratio,0,0);
+ ctx.clearRect(0,0,width,height);
+ ctx.lineJoin='round';ctx.lineCap='round';
+ const hw=width/scale/2,hh=height/scale/2;
+ const X=x=>width/2+scale*(x-cx),Y=z=>height/2-scale*(z-cz);
+ const show=a=>a.x2>cx-hw&&a.x1<cx+hw&&a.z2>cz-hh&&a.z1<cz+hh&&(a.key!=='estimates'||el('guess').checked);
+ const visible=items.filter(show);
+ ctx.save();ctx.translate(X(0),Y(0));ctx.scale(scale,-scale);
+ const names=new Map();
+ ctx.fillStyle='#235365';ctx.fill(lake)
+ ctx.fillStyle='#776246';ctx.fill(plaza)
+ ctx.lineJoin='round';ctx.lineCap='round'
+ for(const [kind,id,line] of db.paths){
+  if(kind==='A')continue
+  ctx.beginPath()
+  for(const [x,z] of line)ctx.lineTo(x,z)
+  ctx.lineWidth=kind==='D'?3.7:3.57
+  ctx.strokeStyle=kind==='D'||id==='1322825317'?'#f3cf8f':'#98815f'
+  ctx.stroke()
+ }
+ ctx.lineCap='butt';ctx.lineJoin='miter'
+ el('bayGuide').hidden=!(active===5||picked?.name==='中信书店')
+ ctx.strokeStyle='#435961';
+ for(const [x,z,u,v,w,n] of db.roads){
+  if(Math.min(x,u)>cx+hw||Math.max(x,u)<cx-hw||Math.min(z,v)>cz+hh||Math.max(z,v)<cz-hh)continue;
+  ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(u,v);ctx.lineWidth=Math.max(.43/scale,w);ctx.stroke();
+  const len=Math.hypot(x-u,z-v);
+  if(n&&len*scale>98&&(!names.has(n)||names.get(n).len<len))names.set(n,{x:(x+u)/2,z:(z+v)/2,angle:Math.atan2(z-v,u-x),len})
+ }
+ for(const a of visible){
+  ctx.fillStyle=a.clr+(a.key==='parcels'?'19':a===picked?'fa':'85');ctx.strokeStyle=a===picked?'#ffffff':a.clr;
+  ctx.lineWidth=(a===picked?2.4:1.1)/scale;
+  ctx.fill(a.path);ctx.stroke(a.path)
+ }
+ ctx.restore();
+ function text(str,x,y,tone,size=12,angle=0){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='500 '+size+'px sans-serif';ctx.strokeStyle='#0d2028';ctx.lineWidth=3.2;ctx.strokeText(str,0,0);ctx.fillStyle=tone;ctx.fillText(str,0,0);ctx.restore()
+ }
+ if(scale>1.28&&Math.abs(cx+1964)<350&&Math.abs(cz+10900)<350){
+  text('兴 隆 湖',X(-1972),Y(-10842),'#9dd3e3',15)
+  text('水上栈道',X(-2016),Y(-10884),'#ffdfa9')
+  text('入口广场',X(-1961),Y(-10907),'#ffdfa9')
+  if(el('guess').checked)text('模拟泊车',X(-1999),Y(-10980),'#ffdfa9')
+ }
+ for(const [n,a] of names)text(n,X(a.x),Y(a.z),'#c6d7dc',12,a.angle+(Math.abs(a.angle)>Math.PI/2?Math.PI:0));
+ for(const a of visible)if(a.name&&a.key!=='parcels'&&(a===picked||scale*(a.x2-a.x1)>a.name.length*11||a.key==='estimates'&&scale>.89))text(a.name,X(a.x),Y(a.z),'#fff5dc');
+ const metres=[1,2,5,10,20,50,100,200,500,1000,2000,5000].filter(n=>n*scale<=143).pop()||1;
+ ctx.fillStyle='#bcd2d2';ctx.fillRect(22,height-20,metres*scale,2);
+ text(metres+' m',22+metres*scale/2,height-36,'#eff9f5');text('↑ N',width-43,height-28,'#eff9f5',14);
+ [...el('views').querySelectorAll('button')].forEach((b,i)=>b.setAttribute('aria-pressed',i===active));
+}
+function jump(i){
+ active=i;const [name,x,z,metres]=scenes[i];cx=x;cz=z;scale=Math.min(width,height)/metres;select.value=-1;
+ info(i===5?items.find(a=>a.name==='中信书店'):i===0?items.find(a=>a.name.endsWith('本草荟')):i===1?items.find(a=>a.name==='万安站 B2'):i===2?items.find(a=>a.name==='天府六小'):null);draw()
+}
+scenes.forEach(([name],i)=>{let b=document.createElement('button');b.textContent=name;b.onclick=()=>jump(i);el('views').append(b)});
+el('views').append(select);select.onchange=()=>{const a=items[+select.value];if(!a)return;active=-1;cx=a.x;cz=a.z;scale=Math.min(width,height)/Math.max(190,2*(a.x2-a.x1),2*(a.z2-a.z1));info(a);draw()};
+function zoom(f,x=width/2,y=height/2){
+ const before=scale;scale=Math.min(18,Math.max(.011,scale*f));cx+=(x-width/2)*(1/before-1/scale);cz-=(y-height/2)*(1/before-1/scale);active=-1;draw()
+}
+el('plus').onclick=()=>zoom(1.6);el('minus').onclick=()=>zoom(1/1.6);
+el('guess').onchange=()=>{if(picked?.key==='estimates')info(null);draw()};
+canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.002),e.offsetX,e.offsetY)};
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[cx,cz,e.clientX,e.clientY]};
+canvas.onpointermove=e=>{if(!drag)return;active=-1;cx=drag[0]-(e.clientX-drag[2])/scale;cz=drag[1]+(e.clientY-drag[3])/scale;draw()};
+canvas.onpointercancel=()=>drag=null;
+canvas.onpointerup=e=>{
+ if(!drag)return;
+ if(Math.hypot(e.clientX-drag[2],e.clientY-drag[3])<4){
+  const x=cx+(e.offsetX-width/2)/scale,z=cz-(e.offsetY-height/2)/scale;
+  ctx.save();ctx.resetTransform();
+  info(items.slice().reverse().find(a=>(el('guess').checked||a.key!=='estimates')&&ctx.isPointInPath(a.path,x,z)));ctx.restore();draw()
+ }
+ drag=null
+};
+canvas.onkeydown=e=>{if(e.key==='+'||e.key==='=')zoom(1.6);else if(e.key==='-')zoom(.625);else if(e.key.startsWith('Arrow')){
+ e.preventDefault();cx+=80/scale*((e.key==='ArrowRight')-(e.key==='ArrowLeft'));cz+=80/scale*((e.key==='ArrowUp')-(e.key==='ArrowDown'));active=-1;draw()
+}};
+function fit(){
+ const r=Math.min(devicePixelRatio||1,2);width=canvas.clientWidth;height=canvas.clientHeight;canvas.width=width*r;canvas.height=height*r;draw()
+}
+window.addEventListener('resize',fit);fit();jump(location.hash==='#bookstore'?5:0)
+</script></html>

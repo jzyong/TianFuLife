@@ -21,4 +21,4 @@
 
 外墙用色、檐口、绿篱、门前花池、庭院小径和照明为美术推演。夜间窗帘、百叶与室内灯光由程序生成，不对应实际住户。园路连接 76 处门前铺装中的 69 处。其余 7 处靠地块边界，其中蔚然集和蜀道宽境各一处根据路缘收短。步行路线按游戏地形设计，现实中小区可能封闭。
 
-安装包 MapData 下的 WanHomes.txt 和 WanWalks.txt 是基于上述地块和道路推算的衍生数据库，依 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。公开网页仅用于核对建筑信息，未打包房源照片。
+安装包 MapData 下的 WanHomes.txt 和 WanWalks.txt 是基于上述地块和道路推算的衍生数据库，依 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。公开网页仅用于核对建筑信息，未打包房源照片。此版本含私人肖像，请勿公开传播。

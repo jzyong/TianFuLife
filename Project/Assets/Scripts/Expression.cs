@@ -1,22 +1,50 @@
 using System.Linq;
 using UnityEngine;
 public partial class Chengdu {
+    // Share the same rig, optical surfaces and body across both distances.
+    static void ConfigurePortraitLOD(Transform model){
+        var meshes=model.GetComponentsInChildren<SkinnedMeshRenderer>();
+        var near=meshes.Where(r=>r.name is "Face" or "Head" or "Jersey" or "Jacket").ToArray();
+        var far=meshes.Where(r=>r.name is "FarFace" or "FarHead" or "FarGarment").ToArray();
+        if(near.Length!=3||far.Length!=3){
+            foreach(var r in far)r.enabled=false;
+            Debug.LogWarning("Portrait LOD incomplete: "+model.name);return;
+        }
+        foreach(var r in far)r.enabled=true;
+        var group=model.gameObject.AddComponent<LODGroup>();
+        group.SetLODs(new[]{new LOD(.092f,near),new LOD(0,far)});
+        group.localReferencePoint=model.InverseTransformPoint(near.First(r=>r.name=="Face").bounds.center);
+        group.size=(model.name.StartsWith("Xiao")?.22f:.26f)/model.lossyScale.magnitude*Mathf.Sqrt(3f);
+    }
     sealed class Portrait {
-        readonly Transform[] eyes;
-        readonly Transform mouth;
-        readonly float phase;
+        readonly (SkinnedMeshRenderer mesh,int blink,int smile,int left,int right,int down,int part,int press)[] targets;
+        readonly float phase,cheekLift;
         public Portrait(Transform model,float offset){
-            phase=offset;
-            var parts=model.GetComponentsInChildren<Transform>();
-            eyes=parts.Where(t=>t.name.StartsWith("Eye.")).ToArray();
-            mouth=parts.First(t=>t.name=="Smile");
+            phase=offset;cheekLift=model.name.StartsWith("Xiao")?.208f:.076f;
+            targets=model.GetComponentsInChildren<SkinnedMeshRenderer>().Where(x=>x.name is "Face" or "FarFace" or "Cornea")
+                .Select(x=>{
+                    var m=x.sharedMesh;
+                    int Index(string suffix)=>Enumerable.Range(0,m.blendShapeCount).Where(i=>m.GetBlendShapeName(i).EndsWith(suffix)).DefaultIfEmpty(-1).First();
+                    return (x,Index("Blink"),Index("Smile"),Index("LookLeft"),Index("LookRight"),Index("LookDown"),Index("PartLips"),Index("PressLips"));
+                }).ToArray();
+            Debug.Log($"PORTRAIT controls {model.name} down {targets.Count(t=>t.down>=0)} part {targets.Count(t=>t.part>=0)}");
+            Debug.Log($"PORTRAIT press {model.name} {targets.Count(t=>t.press>=0)}");
+            var near=targets.Where(t=>t.mesh.name!="FarFace").ToArray();
+            Debug.Log("FACE "+model.name+" "+near.Length+" "+string.Join(" ",near.Select(t=>t.mesh.name+"="+t.blink+"/"+t.smile+"/"+t.left+"/"+t.right)));
+            foreach(var t in targets.Where(t=>t.mesh.name=="FarFace"))
+                Debug.Log($"DISTANT FACE {model.name} {t.mesh.name} blink={t.blink} smile={t.smile}");
         }
         public void Pose(float close,float smile,float gaze=0,float down=0,float part=0,float press=0){
-            foreach(var eye in eyes){
-                eye.localScale=P(.029f,Mathf.Lerp(.043f,.004f,close),.02f);
-                eye.localPosition=P((eye.name=="Eye.L"?-.057f:.057f)+.006f*gaze,.006f-.005f*down,.144f);
+            close=Mathf.Lerp(close,1,cheekLift*smile);
+            close=Mathf.Lerp(close,1,down*.24f);
+            foreach(var t in targets){
+                void Set(int i,float v){if(i>=0)t.mesh.SetBlendShapeWeight(i,100*Mathf.Clamp01(v));}
+                Set(t.blink,close);Set(t.smile,smile);
+                Set(t.left,-gaze*(1-close));Set(t.right,gaze*(1-close));
+                Set(t.down,down*(1-close));
+                Set(t.part,part*(1-smile));
+                Set(t.press,press*(1-.35f*smile));
             }
-            mouth.localScale=P(.051f+.026f*smile,.011f+.019f*part-.004f*press,.011f);
         }
         public void Animate(float clock,bool driving,float steer){
             float t=clock+phase;

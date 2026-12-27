@@ -19,13 +19,28 @@ public partial class Chengdu {
     readonly Dictionary<string,Material> palette=new Dictionary<string,Material>();
     Material Mat(string id){
         if(palette.TryGetValue(id,out var m))return m;
+        if(id.EndsWith("stripe")){
+            m=new Material(Resources.Load<Shader>("LaneCover")){name=id};
+            m.SetColor("_Ink",ColorOf(id));
+            m.SetTexture("_Grain",Resources.Load<Texture2D>("Surfaces/LanePigment"));
+            palette.Add(id,m);return m;
+        }
+        if(id=="ffffffroots"){
+            var hair=Resources.Load<Material>("Surfaces/PortraitHair");
+            if(hair){
+                m=new Material(hair){name=id};
+                palette.Add(id,m);return m;
+            }
+        }
         if(id.EndsWith("spray")){
             m=new Material(Resources.Load<Material>("Surfaces/Spray")){name=id};
             m.SetColor("_BaseColor",id=="b96547spray"?new Color(1.24f,.52f,.36f):id=="63855aspray"?new Color(.64f,.74f,.69f):
                 id=="89a267spray"?new Color(.83f,.89f,.78f):new Color(1,1,.91f));
             palette.Add(id,m);return m;
         }
-        string surface=id.EndsWith("epdm")?"Concrete":id=="bark"?"CamphorBark":id.EndsWith("shopglass")?"Window":id.Contains("wood")?"Walnut":id.Contains("leather")?"Leather":id switch {
+        bool face=id.Contains("Lin")||id.Contains("Xiao");
+        bool dermis=id.EndsWith("dermis");
+        string surface=id.EndsWith("epdm")?"Concrete":id=="bark"?"CamphorBark":id.EndsWith("shopglass")?"Window":id.EndsWith("fleece")||id.EndsWith("jersey")?"Pores":(face||dermis)?"Pores":id.Contains("wood")?"Walnut":id.Contains("leather")?"Leather":id switch {
             "414650" or "4c5159"=>"Road",
             "707579" or "636d71" or "5d6262" or "15807a" or "9a9d97" or "c5bca9stone" or "a2a4a3slate" or "eeeee5" or "dfded4" or "edb548"=>"Concrete",
             "427981"=>"Concrete",
@@ -41,6 +56,38 @@ public partial class Chengdu {
                     m.SetFloat("_Smoothness",.52f);
                     m.SetColor("_BaseColor",new Color(.036f,.089f,.073f,.13f));
                 }
+            }
+            if(dermis){
+                m.SetTexture("_BaseColorMap",Texture2D.whiteTexture);
+                m.SetColor("_BaseColor",ColorOf(id)*new Color(1,.914f,.842f));
+                m.SetFloat("_SmoothnessRemapMax",.83f);
+                m.SetFloat("_NormalScale",.085f);
+            }
+            if(face){
+                bool kid=id.Contains("Xiao");
+                m.SetFloat("_SmoothnessRemapMax",kid?.84f:.92f);
+                var pores=Resources.Load<Texture2D>("Surfaces/"+(kid?"Xiao":"Lin")+"PortraitNormal");
+                if(pores)m.SetTexture("_NormalMap",pores);
+                m.SetFloat("_NormalScale",pores ? .78f:(kid?.107f:.153f));
+                var mask=Resources.Load<Texture2D>("Surfaces/"+(kid?"Xiao":"Lin")+"SkinResponse");
+                if(mask)m.SetTexture("_MaskMap",mask);
+                m.SetTexture("_BaseColorMap",Resources.Load<Texture2D>("Models/"+(id.Contains("Lin")?"Lin":"Xiao")+"Face"));
+                m.SetColor("_BaseColor",kid?new Color(.995f,.912f,.819f):new Color(1f,.916f,.861f));
+            }
+            if(id.EndsWith("fleece")||id.EndsWith("jersey")){
+                bool printed=id.EndsWith("jersey");
+                m.SetColor("_BaseColor",printed?Color.white:ColorOf(id));
+                if(printed){
+                    var art=Resources.Load<Texture2D>("Models/JerseyPrint");
+                    art.wrapMode=TextureWrapMode.Clamp;
+                    art.filterMode=FilterMode.Trilinear;
+                    m.SetTexture("_BaseColorMap",art);
+                }
+                m.SetFloat("_SmoothnessRemapMin",.12f);
+                m.SetFloat("_SmoothnessRemapMax",.34f);
+                var weave=Resources.Load<Texture2D>("Surfaces/CottonNormal");
+                if(weave)m.SetTexture("_NormalMap",weave);
+                m.SetFloat("_NormalScale",printed?.24f:.32f);
             }
             if(surface=="Leather"||surface=="Walnut")m.SetColor("_BaseColor",ColorOf(id));
             if(surface=="Concrete")m.SetColor("_BaseColor",id=="15807a"?ColorOf("459599"):id=="636d71"?ColorOf("9da8b0"):ColorOf("c4c5c2"));
@@ -98,6 +145,16 @@ public partial class Chengdu {
             }
             if(id=="101721"||id=="243340metal")m.SetFloat("_Smoothness",.9f);
             if(id.EndsWith("strand"))m.SetFloat("_Smoothness",.235f);
+            if(id=="ffffffear"){
+                m.SetTexture("_BaseColorMap",Resources.Load<Texture2D>("Models/PortraitEar"));
+                m.SetFloat("_Smoothness",.34f);
+                m.SetColor("_BaseColor",new Color(1,.916f,.858f));
+            }
+            if(id=="392622iris"){
+                m.SetTexture("_BaseColorMap",IrisMap());
+                m.SetColor("_BaseColor",Color.white);
+                m.SetFloat("_Smoothness",.83f);
+            }
             if(id is "be8774tear" or "be8075" or "9b5e55")m.SetFloat("_Smoothness",.86f);
             if(id is "d99d81" or "d49b82" or "b77761"){
                 m.SetColor("_BaseColor",c*new Color(.958f,.912f,.863f));
@@ -147,6 +204,7 @@ public partial class Chengdu {
             }
             r.sharedMaterials=materials;
         }
+        if(key is "Lin" or "Xiao" or "LinWalk" or "XiaoWalk")ConfigurePortraitLOD(t);
         return t;
     }
     // Batch the road markings and architectural details by material and spatial cell.
@@ -244,6 +302,27 @@ public partial class Chengdu {
         public void Strip(string c,Vector3 a,Vector3 b,float width,float h){
             var r=Right(b-a)*width*.5f;a.y+=h;b.y+=h;
             Face(c,a-r,b-r,b+r,a+r);
+        }
+        // Decal coverage extends past the nominal stripe. UV0 stores signed
+        // transverse and longitudinal metres. These meshes have no normal
+        // texture, so the tangent channel can hold a constant per-stroke record.
+        public void RoadPaint(string ink,Vector3 a,Vector3 b,float width,float height,float phase=-1,float rate=1){
+            float length=(b-a).magnitude;
+            if(length<.001f)return;
+            var forward=(b-a)/length;
+            const float extra=.32f;
+            float span=width*.5f+extra;
+            var r=Right(forward)*span;
+            a+=Vector3.up*height-forward*extra;b+=Vector3.up*height+forward*extra;
+            int i=verts.Count;
+            string material=ink switch {
+                "edb548"=>"edb548stripe","dfded4"=>"dfded4stripe",_=>"eeeee5stripe"
+            };
+            Face(material,a-r,b-r,b+r,a+r);
+            uv[i]=new Vector2(-span,-extra*rate);uv[i+1]=new Vector2(-span,(length+extra)*rate);
+            uv[i+2]=new Vector2(span,(length+extra)*rate);uv[i+3]=new Vector2(span,-extra*rate);
+            var spec=new Vector4(width*.5f,length*rate,phase,phase>=0?1:-1);
+            for(int j=i;j<i+4;j++)tangents[j]=spec;
         }
         public void RampBand(string c,float z,float h){
             Vector3 a=P(-22,-4+h,z),b=P(-62,h,z),dy=Vector3.up*.078f;

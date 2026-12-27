@@ -8,6 +8,7 @@ public partial class Chengdu {
     static readonly string[] Labels={"本草荟 B1","万安","新川路","金融城","锦城广场","天府公园","西博城","兴隆湖","科学城","兴隆湖书店","五岔子大桥","芙蓉岛公园","世纪城新会展中心"};
     static readonly string[] Fleet={"SUV","挖掘机","装载机","推土机","自卸车","汽车起重机","混凝土搅拌车","压路机","叉车","巡逻警车","消防车","救护车","高速列车","客运列车","货运列车","地铁","蒸汽列车"};
     class DriveState {
+        public Errand fruit=new Errand();
         public Vector3 p=P(20.5f,-4,6.8f);
         public Damage damage=new Damage();
         public Guidance guidance=new Guidance();
@@ -34,7 +35,7 @@ public partial class Chengdu {
     int mode,menu,quality=1;
     readonly DriveState[] saves=new DriveState[3];
     DriveState s=>saves[mode];
-    Transform glass,body,adultSeat,juniorSeat,steering;
+    Transform glass,body,lin,xiao,steering;
     Transform[] wheels;
     Quaternion[] rest;
     bool train=>s.car>=12;
@@ -51,6 +52,10 @@ public partial class Chengdu {
         int endurance=Array.IndexOf(args,"-endurance");
         int drivePlus=Array.IndexOf(args,"-driveplus");
         if(drivePlus>=0&&drivePlus+1<args.Length){StartCoroutine(DrivePlusRun(args[drivePlus+1]));return;}
+        int inkTest=Array.IndexOf(args,"-pigment");
+        if(inkTest>=0&&inkTest+1<args.Length){StartCoroutine(PigmentRun(args[inkTest+1]));return;}
+        int fruitTest=Array.IndexOf(args,"-orchard");
+        if(fruitTest>=0&&fruitTest+1<args.Length){StartCoroutine(OrchardRun(args[fruitTest+1]));return;}
         int roam=Array.IndexOf(args,"-roam");
         if(roam>=0&&roam+1<args.Length){StartCoroutine(RoamRun(args[roam+1]));return;}
         int district=Array.IndexOf(args,"-district");
@@ -136,6 +141,7 @@ public partial class Chengdu {
         Spawn();Stream(s.p,true);LightPreset();Sync();
     }
     void ResetCar(int index){
+        s.fruit=new Errand();
         s.passNodes=0;s.passTimer=0;s.queuedBehind=null;s.held=s.queueTime=s.pilotRemainder=s.pilotAcceleration=0;s.turns=new TurnCircuit();
         s.damage.Release();s.damage=new Damage();s.guidance=new Guidance();s.pin=null;s.landmark=-1;
         s.chassis=new Chassis();s.car=index;s.speed=s.steer=s.spin=s.rail=s.work=s.load=0;s.view=0;
@@ -168,8 +174,8 @@ public partial class Chengdu {
             wheelCentres=wheels.Select(t=>body.InverseTransformPoint(t.position)).ToArray();
             steering=parts.First(x=>x.name=="Steering");
             rest=wheels.Select(x=>Quaternion.Inverse(body.rotation)*x.rotation).Concat(new[]{Quaternion.Inverse(body.rotation)*steering.rotation}).ToArray();
-            adultSeat=Traveler(body,false,true,mode==0?P(-.39f,.67f,.12f):P(.39f,.67f,.12f));
-            juniorSeat=Traveler(body,true,true,mode==0?P(.39f,.76f,-.884f):P(-.39f,.826f,.18f));
+            lin=Model(body,"Lin",mode==0?P(-.39f,.67f,.12f):P(.39f,.67f,.12f));
+            xiao=Model(body,"Xiao",mode==0?P(.39f,.76f,-.884f):P(-.39f,.826f,.18f));
             Part(body,"32364a",mode==0?P(.39f,.71f,-.884f):P(-.39f,.74f,.18f),P(.4f,.14f,.38f));
             if(mode!=0)Part(body,"409baf",P(-.39f,1,.424f),P(.279f,.035f,.04f));
             Interior();
@@ -281,7 +287,7 @@ public partial class Chengdu {
         var p=Flat(s.p);
         bool exit=ExitingCourt(p);
         int stop=dest>=0?dest:(p-Places[1]).magnitude>110?1:2;
-        var path=markedPath;
+        var path=markedPath==null?null:new List<Vector3>(markedPath);
         if(!park&&path==null&&!(exit&&dest==0)){
             path=Path(exit?GateNode:Nearest(p),Nearest(dest>0?ParkingTarget(stop):Places[stop]));
             if((path[path.Count-1]-Places[stop]).magnitude>600){
@@ -289,7 +295,7 @@ public partial class Chengdu {
             }
         }
         s.guidance.anchor=p;s.guidance.end=path==null?GateNode:path[path.Count-1];
-        s.guidance.offCourse=0;s.guidance.CancelAction();s.guidance.progress=p;
+        s.guidance.offCourse=s.guidance.retry=0;s.guidance.CancelAction();s.guidance.progress=p;
         mapDirty=true;lastMapCount=-1;
         menu=0;s.passNodes=0;s.passTimer=0;s.queuedBehind=null;s.held=s.queueTime=s.pilotRemainder=s.pilotAcceleration=0;s.pilot=automatic;s.parked=false;s.destination=dest;s.route.Clear();
         if(park){s.route.AddRange(new[]{XZ(10000,65),XZ(10065,65),XZ(10065,-65),XZ(10000,-65)});return;}
@@ -431,6 +437,7 @@ public partial class Chengdu {
         if(openingVisible && Input.anyKeyDown)openingVisible=false;
         if(enduranceActive||tripTesting)return;
         if(photoAngle>=0){PhotoInput();return;}
+        if(menu==OrchardMenu){OrchardKeys();return;}
         if(!walking&&menu==0&&Input.GetKeyDown(KeyCode.O)){
             if(!BeginPhoto())Tell("请将 SUV 停稳在室外空地");
             return;
@@ -600,7 +607,7 @@ public partial class Chengdu {
     void LateUpdate(){
         if(enduranceActive)traceLate=Time.realtimeSinceStartupAsDouble;
         if(cabinDirty)Sync();
-        CameraPose();LobbyLighting();TwinLights(cam.transform.position);WaterfrontView();RearCamera();DrawTrees();
+        CameraPose();UpdateGrocer();LobbyLighting();TwinLights(cam.transform.position);WaterfrontView();RearCamera();DrawTrees();
         if(menu==0&&palette.TryGetValue("427981",out var lake))
             lake.SetTextureOffset("_BaseColorMap",new Vector2(.021f,.007f)*s.clock);
     }
@@ -633,9 +640,6 @@ public partial class Chengdu {
             eye=pivot+Quaternion.Euler(elevation,orbit,0)*(eye-pivot)*zoom;
             target=pivot;
         }else {orbit=elevation=0;zoom=1;}
-        // Both driver cameras sit inside the head. Clip the face and cap,
-        // retaining the nearby hands and rim as well as the exterior shadows.
-        cam.nearClipPlane=s.view==0?.25f:s.car==0&&s.view==1?.15f:.035f;
-        cam.fieldOfView=fov;cam.transform.position=body.TransformPoint(eye);cam.transform.LookAt(body.TransformPoint(target));
+        cam.nearClipPlane=s.view==0?.25f:.035f;cam.fieldOfView=fov;cam.transform.position=body.TransformPoint(eye);cam.transform.LookAt(body.TransformPoint(target));
     }
 }

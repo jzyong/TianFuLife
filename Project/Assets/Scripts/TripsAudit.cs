@@ -32,7 +32,7 @@ public partial class Chengdu {
             if(ready)spawned++;
             Leave();
             if(walking){
-                if(!adultSeat.gameObject.activeSelf&&!juniorSeat.gameObject.activeSelf&&buddy.root.gameObject.activeSelf)pairs++;
+                if(!lin.gameObject.activeSelf&&!xiao.gameObject.activeSelf&&buddy.root.gameObject.activeSelf)pairs++;
                 Board();
             }
             Debug.Log($"TRIP born {k} ready {ready} board {!walking} pair {pairs}");

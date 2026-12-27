@@ -18,6 +18,6 @@
 
 ## 成都平原与远山
 
-- 高程来自 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md) 的 Terrarium 数值瓦片。SRTM、GMTED2010 数据由美国地质调查局提供。Data courtesy of the U.S. Geological Survey. 地形经过采样、异常值修整与三角化。[数据署名说明](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
+- 高程来自 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md) 的 Terrarium 数值瓦片。SRTM、GMTED2010 数据由美国地质调查局提供。Data courtesy of the U.S. Geological Survey. 采样、异常值修整与三角化见 Tools/peaks.py。[数据署名说明](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - 远景地表采用 [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221)，依 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。经裁切、重投影、重分类，转为建成区和水体覆盖比例。© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium
-- 远处城区 MapData/Outskirts.txt 来自 [Geofabrik 四川数据](https://download.geofabrik.de/asia/china/sichuan.html)。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，衍生数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。B 为建筑外包矩形，I 为按用地估算的补充体块。
+- 远处城区 MapData/Outskirts.txt 来自 [Geofabrik 四川数据](https://download.geofabrik.de/asia/china/sichuan.html)。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，衍生数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。B 为建筑外包矩形，I 为按用地估算的补充体块。生成方法见 Tools/outskirts.py。

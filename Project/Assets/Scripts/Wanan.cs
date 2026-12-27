@@ -83,12 +83,12 @@ public partial class Chengdu {
             var mast=P(-181.06f-a*16,0,177.53f-a*11.27f);
             SignalHead(b,t,mast,f,a<0?3:6);
             var stop=XZ(-181.06f-a*21.4f,177.53f-a*5.46f);
-            b.Strip("eeeee5",stop-r*4.83f,stop+r*4.83f,.4f,.081f);
+            b.RoadPaint("eeeee5",stop-r*4.83f,stop+r*4.83f,.4f,.081f);
             for(int j=-1;j<=1;j++){
                 var p=stop+r*j*3.25f-f*8;
-                b.Strip("eeeee5",p-f*2.6f,p+f*1.98f,.24f,.08f);
+                b.RoadPaint("eeeee5",p-f*2.6f,p+f*1.98f,.24f,.08f);
                 for(int side=-1;side<=1;side+=2)
-                    b.Strip("eeeee5",p+f*2.06f,p+f*.55f+r*.78f*side,.25f,.081f);
+                    b.RoadPaint("eeeee5",p+f*2.06f,p+f*.55f+r*.78f*side,.25f,.081f);
             }
         }
     }
@@ -180,9 +180,9 @@ public partial class Chengdu {
                 var q=p+f*(z-length*.5f);
                 b.Box("626a6d",q+Vector3.up*.15f,P(.215f,.01f,.036f),Yaw(f));
                 if(z%12==0){
-                    var grate=q-r*k*.32f;
-                    b.Box("374047",grate+Vector3.up*.034f,P(.36f,.025f,.63f),Yaw(f));
-                    for(int n=-3;n<=3;n++)b.Box("858580",grate+f*n*.082f+Vector3.up*.047f,P(.31f,.01f,.029f),Yaw(f));
+                    var grate=q-r*k*.218f;
+                    b.Box("374047",grate+Vector3.up*.034f,P(.188f,.025f,.63f),Yaw(f));
+                    for(int n=-3;n<=3;n++)b.Box("858580",grate+f*n*.082f+Vector3.up*.047f,P(.153f,.01f,.029f),Yaw(f));
                 }
             }
         }
@@ -241,24 +241,24 @@ public partial class Chengdu {
         b.Strip("414650",XZ(-182,167.2f),XZ(-182,187.4f),29,.055f);
         for(int i=-4;i<=4;i++){
             var p=Junction+r*(i*.823f);
-            b.Strip("eeeee5",p-f*14.2f,p-f*10,.49f,.061f);
+            b.RoadPaint("eeeee5",p-f*14.2f,p-f*10,.49f,.061f);
         }
-        b.Strip("eeeee5",Junction-f*15.6f,Junction-f*15.6f+r*3.87f,.39f,.061f);
+        b.RoadPaint("eeeee5",Junction-f*15.6f,Junction-f*15.6f+r*3.87f,.39f,.061f);
         for(int k=-1;k<=1;k+=2){
             var a=Junction+XZ(18*k,0);
             for(int m=-5;m<=14;m++){
                 var p=a+XZ(0,m*.99f);
-                b.Strip("eeeee5",p-XZ(1.71f,0),p+XZ(1.71f,0),.49f,.078f);
+                b.RoadPaint("eeeee5",p-XZ(1.71f,0),p+XZ(1.71f,0),.49f,.078f);
             }
         }
         SignalHead(b,t,sideMast,f,0);
         // Combined left/right arrow for the terminating two-way approach.
         var arrow=Junction-f*24+r*1.95f;
-        b.Strip("eeeee5",arrow-f*2.5f,arrow+f*.92f,.22f,.075f);
+        b.RoadPaint("eeeee5",arrow-f*2.5f,arrow+f*.92f,.22f,.075f);
         for(int k=-1;k<=1;k+=2){
             var tip=arrow+f*.83f+r*(1.22f*k);
-            b.Strip("eeeee5",arrow+f*.83f,tip,.22f,.075f);
-            for(int j=-1;j<=1;j+=2)b.Strip("eeeee5",tip,tip-r*(.53f*k)+f*(.52f*j),.197f,.076f);
+            b.RoadPaint("eeeee5",arrow+f*.83f,tip,.22f,.075f);
+            for(int j=-1;j<=1;j+=2)b.RoadPaint("eeeee5",tip,tip-r*(.53f*k)+f*(.52f*j),.197f,.076f);
         }
         // Leave both crosswalks open. Reflective sleeves and tactile landings outside the lanes.
         for(int side=-1;side<=1;side+=2)for(int end=-1;end<=1;end+=2){

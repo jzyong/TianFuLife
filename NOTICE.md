@@ -10,9 +10,9 @@
 
 ## 成都平原与远山
 
-- 高程来自 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md) 的 Terrarium 数值瓦片。SRTM、GMTED2010 数据由美国地质调查局提供。Data courtesy of the U.S. Geological Survey. 地形经过采样、异常值修整与三角化。[数据署名说明](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
+- 高程来自 [Mapzen Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/data-sources.md) 的 Terrarium 数值瓦片。SRTM、GMTED2010 数据由美国地质调查局提供。Data courtesy of the U.S. Geological Survey. 采样、异常值修整与三角化见 Tools/peaks.py。[数据署名说明](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)
 - 远景地表采用 [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221)，依 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 使用。经裁切、重投影、重分类，转为建成区和水体覆盖比例。© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium
-- 远处城区 MapData/Outskirts.txt 来自 [Geofabrik 四川数据](https://download.geofabrik.de/asia/china/sichuan.html)。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，衍生数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。B 为建筑外包矩形，I 为按用地估算的补充体块。
+- 远处城区 MapData/Outskirts.txt 来自 [Geofabrik 四川数据](https://download.geofabrik.de/asia/china/sichuan.html)。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，衍生数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。B 为建筑外包矩形，I 为按用地估算的补充体块。生成方法见 Tools/outskirts.py。
 
 ## 本草荟住宅及空中花园
 
@@ -62,25 +62,27 @@ Urban.txt 的 I 行为按用地范围、道路和已知建筑排除区生成的 
 - [天府发布开校资料](https://m.thepaper.cn/newsDetail_forward_4326869)记载天府六小建筑面积 21123 平方米，有图书馆和室内篮球馆。[校园介绍](https://www.scjyxw.com/xiaoxue/news/20220518/1000010000281149.html)描述错落的教学楼和林荫路。游戏以[公开地块](https://www.openstreetmap.org/way/1010394968)替换该地块原先的四个通用楼体，五个推测体块按层面积共 21112 平方米。公开地块投影约 23858 平方米，与报道的 49.8 亩有差异，未按报道扩大地界。楼位、分层、立面、跑道、围墙与绿化均为推测。游戏不含校舍内部或真实出入设施。
 
 - 兴隆湖中信书店参考[慕达建筑建成项目](https://www.gooood.cn/chengdu-xinglong-lake-citic-bookstore-china-by-muda-architects.htm)的约 12 × 40 米平面与玻璃、金属屋面，[公开报道](https://m.thepaper.cn/newsDetail_forward_27159593)的约 3 至 16 米高度，以及[竞赛方案](https://www.archdaily.com/zh/900530/mu-da-jian-zhu-muda-architectsying-de-xing-long-hu-shu-dian-she-ji-jing-sai-huo-cheng-cheng-du-zui-mei-shu-dian)的次高角。用 [OSM 建筑轮廓](https://www.openstreetmap.org/way/1052591117)定位。屋面曲率、次高角、铺装、树木、室内陈设和停车位置均为游戏估计，未还原水下空间。
-- BookWalk.txt 从同一四川摘录提取 9 条 way，编号 692982096、1322825317 至 1322825320、1322825323、1322825328、1322825332、1322825333。保留[步道](https://www.openstreetmap.org/way/1322825317)和[栈道](https://www.openstreetmap.org/way/1322825323)折线，将[广场](https://www.openstreetmap.org/way/1322825318)三角化。宽度、标高与护栏为估算。
+- BookWalk.txt 由 Tools/bookstore.py 从同一四川摘录提取 9 条 way，编号 692982096、1322825317 至 1322825320、1322825323、1322825328、1322825332、1322825333。保留[步道](https://www.openstreetmap.org/way/1322825317)和[栈道](https://www.openstreetmap.org/way/1322825323)折线，将[广场](https://www.openstreetmap.org/way/1322825318)三角化。宽度、标高与护栏为估算。
 
 ### 0.7.0 的资料边界
 
 - [本草荟房源说明](https://cd.zu.anjuke.com/fangyuan/4864436589538306)列出 F1 至 F5 和 G1 至 G2 共 7 栋，并出现 32 层房源。[三利麓山城项目资料](https://m.fang.com/xf/cd/3211089316/housedetail.html)为高层层数提供项目级参考。两者均不能确认各栋实际高度。游戏在[公开地块](https://www.openstreetmap.org/way/1010394964)内推测排列、朝向、31 至 32 层的分配、门厅、外墙与步道。
 - [万安站出入口资料](https://metroman.cc/cities/chengdu/stations/wan-an/guide)提供 6 号线站名、A、B1、B2、C1、C2、D 口及锦翰路、定安路信息。[成都轨道交通 6 号线三期工程资料](https://www.chengdurail.com/__local/A/B3/F3/FA3C48AB196B725331D2F193FA8_528D8670_397BB26.pdf?e=.pdf#page=24)提供规划路口及车站总平图。以 OSM 节点 6203289669、[万安站节点](https://www.openstreetmap.org/node/8242765682) 和周边路网定街区，入口位置、顶棚、灯带、标识、台阶均为示意，无地下通道。街角候车亭与地铁入口分开建模。
-- Footprints.txt 是 Districts.txt 的行索引、外环方向和屋面三角形顶点索引。选择近场或有名称且不与道路缓冲带冲突的有效建筑轮廓。建筑材质、分窗和未标注层数为推测。没有拷贝房源图片或地图瓦片。
+- Footprints.txt 是 Districts.txt 的行索引、外环方向和屋面三角形顶点索引，由 Tools/footprints.py 生成。选择近场或有名称且不与道路缓冲带冲突的有效建筑轮廓。建筑材质、分窗和未标注层数为推测。没有拷贝房源图片或地图瓦片。
 
 ## 天空和材质
 
 [Poly Haven 许可说明](https://polyhaven.com/license) · CC0。采用 [Kloofendal 48d Partly Cloudy Pure Sky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)、[Aerial Asphalt 01](https://polyhaven.com/a/aerial_asphalt_01)、[Concrete Floor 02](https://polyhaven.com/a/concrete_floor_02) 与 [Grass Path 2](https://polyhaven.com/a/grass_path_2)。天空是光照与云层参考，没有成都的实拍地标。
 
-皮革、木纹、建筑分格、橱窗、树木、花池、减速带、晴天与雨后光影由程序生成或调节。抓地系数和轮端受力响应为游戏参数。
+本轮的皮肤微法线、按面部区域分配的光滑度遮罩、皮革颗粒和木纹使用本地程序生成。建筑分格、橱窗、树木、花池、减速带、晴天与雨后光影由程序建模或调节。湿地抓地系数和轮端受力响应均为游戏参数，未做现场材质或天气采集。
 
 ## 角色与模型
 
-两位虚构旅伴由 Traveler.cs 构建，采用分段骨架和程序动画。白色 SUV 基于项目内的 Blender 车辆模型，造型参考公开实车资料。已移除车标和型号标识，未包含参考照片或原厂 CAD。车身、座舱、车轮和灯组以 RiverSUV.suvmesh 提供。驾驶性能、车辆损伤与交通规则均为模拟。
+模型依据用户提供的人物照片、男孩视频及车内参考，在 Blender 本地生成。人物代号 Lin、Xiao 仅用于文件命名。原始照片和视频不随包提供。模型、烘焙脸部材质和截图仍有可辨认的个人形象，包含儿童，仅供本地私人测试。未获得人物或车辆品牌的公开发行许可。
 
-道路标记与界面字体由 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 生成字符子集，授权文件见 OFL.txt。车辆与警报音效由程序合成。
+主车由项目在 Blender 中建模，造型参考[公开车辆图片](https://www.autohome.com.cn/4856#pvareaid=3311273)，车辆尺寸参考[公开配置资料](https://car.autohome.com.cn/config/spec/76725.html)。未随工程分发参考照片。车身、轮毂、方向盘、展示牌和仪表均不显示品牌或型号。车辆以三档游戏网格提供，轴距 2.779 m，滚动半径 0.36425 m。驾驶参数与碰撞响应为游戏模拟。
+
+界面字体由 [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 生成字符子集，授权文件见 OFL.txt。车辆与警报音效由程序合成。
 
 ## 万东北一路社区商铺
 

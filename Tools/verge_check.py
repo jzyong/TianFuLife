@@ -54,4 +54,4 @@ def validate(log):
 
 
 if __name__ == '__main__':
-    print(validate((ROADS.parents[3] / 'Reports/test/district/player.log').read_text()))
+    print(validate((ROADS.parents[3] / 'Reports/roam/final/player.log').read_text()))

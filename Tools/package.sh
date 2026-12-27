@@ -1,27 +1,72 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-test -x Builds/TianfuLife.app/Contents/MacOS/TianfuLife
-test -f Builds/Windows/TianfuLife.exe
-stage="$(mktemp -d "$PWD/Builds/.staging.XXXXXX")"
+case "${1:-v8}" in
+    v8) source_dir=Builds; outdir=Builds/v8; report=Reports ;;
+    drive9) source_dir=Builds/drive9; outdir=$source_dir; report=Reports/drive9 ;;
+    streets|rivers|garden|quay|transfer|market|arbor|folio|crossing|sprout|isle|sky|hall|twins|stroll|terrace|peaks|bays|rise|roam|orchard|pigment) source_dir=Builds/$1; outdir=$source_dir; report=Reports/$1 ;;
+    *) echo "usage: $0 [v8|drive9|streets|rivers|garden|quay|transfer|market|arbor|folio|crossing|sprout|isle|sky|hall|twins|stroll|terrace|peaks|bays|rise|roam|orchard|pigment]" >&2; exit 2 ;;
+esac
+mkdir -p "$outdir"
+stage="$(mktemp -d "$PWD/$outdir/.staging.XXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT
 for platform in Mac Windows; do
     out="$stage/TianfuLife-$platform"
-    mkdir -p "$out/MapData" "$out/Reports/roam"
-    cp NOTICE.md LICENSE OFL.txt README.md "$out/"
-    cp Reports/roam/*.md "$out/Reports/roam/"
-    cp Project/Assets/Resources/{BookWalk,Campus,Lakeside,Districts,Footprints,Parking,Rails,Roads,Urban,Hexu,Jinjiang,GlobalCentre,Wanan,Market,RoadRules,Furong,Skyline,Outskirts,WanHomes,WanWalks}.txt "$out/MapData/"
-    if [[ "$platform" = Mac ]]; then
-        ditto Builds/TianfuLife.app "$out/TianfuLife.app"
+    mkdir -p "$out/MapData"
+    cp NOTICE.md OFL.txt README.md "$out/"
+    if [[ $report == Reports/drive9 ]]; then cp "$report/试驾说明.md" "$out/SUV.md"; fi
+    cp Project/Assets/Resources/{BookWalk,Campus,Lakeside,Districts,Footprints,Parking,Rails,Roads,Urban}.txt "$out/MapData/"
+    # Each release inherits earlier guides and map datasets.
+    include_guide() {
+        local folder="$report"
+        if [[ $report == Reports/pigment && $1 != PIGMENT ]]; then folder=Reports/orchard; fi
+        cp "$folder/$1.md" "$out/"
+        if [[ -n ${2:-} ]]; then cp "Project/Assets/Resources/$2.txt" "$out/MapData/"; fi
+    }
+    # Guides are cumulative. Stop at the requested release so a later
+    # addition never changes the files bundled for an older build.
+    if [[ $report != Reports && $report != Reports/drive9 ]]; then
+        while read -r edition guide dataset; do
+            include_guide "$guide" "$dataset"
+            if [[ $edition == bays ]]; then cp Project/Assets/Resources/WanWalks.txt "$out/MapData/"; fi
+            if [[ $report == "Reports/$edition" ]]; then break; fi
+        done <<'GUIDES'
+streets STREETS Hexu
+rivers RIVERS Jinjiang
+garden GARDEN GlobalCentre
+quay QUAY
+transfer TRANSFER Wanan
+market MARKET Market
+arbor ARBOR RoadRules
+folio FOLIO
+crossing CROSSING
+sprout SPROUT
+isle ISLE Furong
+sky SKY Skyline
+hall HALL
+twins TWINS
+stroll STROLL
+terrace TERRACE
+peaks PEAKS Outskirts
+bays BAYS WanHomes
+rise RISE
+roam ROAM
+orchard ORCHARD
+pigment PIGMENT
+GUIDES
+    fi
+    if [ "$platform" = Mac ]; then
+        ditto "$source_dir/TianfuLife.app" "$out/TianfuLife.app"
         codesign --verify --deep --strict "$out/TianfuLife.app"
+        ditto -c -k --sequesterRsrc --keepParent "$out" "$out.zip"
     else
-        for entry in Builds/Windows/*; do
-            case $entry in *BackUpThisFolder*|*BurstDebugInformation*|*.pdb) continue;; esac
+        for entry in "$source_dir"/Windows/*; do
+            case $entry in *BackUpThisFolder*|*BurstDebugInformation*) continue;; esac
             ditto "$entry" "$out/$(basename "$entry")"
         done
+        ditto -c -k --norsrc --keepParent "$out" "$out.zip"
     fi
-    ditto -c -k --norsrc --keepParent "$out" "$out.zip"
     unzip -tq "$out.zip"
 done
-mv "$stage"/TianfuLife-*.zip Builds/
-(cd Builds && shasum -a 256 TianfuLife-{Mac,Windows}.zip > SHA256SUMS)
+mv "$stage"/TianfuLife-*.zip "$outdir"/
+shasum -a 256 "$outdir"/TianfuLife-*.zip >"$report/SHA256SUMS"

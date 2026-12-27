@@ -40,6 +40,13 @@ public partial class Chengdu {
                     if(at<lo||at>hi)continue;
                     var p=origin+f*at;
                     float cost=(p-here).sqrMagnitude+(1-angle)*190;
+                    // After two failed attempts, prefer a clear forward position
+                    // beyond the obstruction on the same carriageway.
+                    if(automatic&&g.attempts>2){
+                        float advance=Vector3.Dot(p-here,forward);
+                        cost+=advance<9?1250:0;
+                        cost+=(1-angle)*600;
+                    }
                     if(cost>=score||!ClearLanding(p,f))continue;
                     var path=s.destination>=0&&s.route.Count>0?Path(end,g.end):null;
                     if(path!=null&&(path.Count<2||(path[path.Count-1]-g.end).sqrMagnitude>1))continue;
@@ -67,6 +74,43 @@ public partial class Chengdu {
         s.chassis=new Chassis();s.steer=0;Sync();
         Tell("车辆已修复");
     }
+    // Only escalate a stationary queue when its head is blocked by a crossing
+    // vehicle. Ordinary following, a red phase and an occupied exit are waits.
+    bool CrossingLock(Vector3 p,Vector3 f,float dt){
+        var g=s.guidance;var lead=s.queuedBehind;
+        if(lead==null||lead.actual>.15f||ApproachSpeed(lead.cachedPosition,lead.cachedForward,14)<13.9f){
+            g.gridlock=0;return false;
+        }
+        // A failed pull-over can wedge the lead between a second row and the
+        // player. Stop repeatedly requesting the same displacement.
+        bool blocked=false;
+        var head=lead;
+        // Follow stopped traffic around a bend, stopping at the first gap.
+        for(int depth=0;depth<7;depth++){
+            var axis=head.cachedForward;
+            Agent next=null;float nearest=12;
+            if(ApproachSpeed(head.cachedPosition,axis,14)<13.9f){g.gridlock=0;return false;}
+            foreach(var other in job.agents){
+                if(other==head||other.cachedPosition.y<0||other.actual>.15f)continue;
+                var d=other.cachedPosition-head.cachedPosition;
+                float ahead=Vector3.Dot(d,axis),side=Mathf.Abs(Vector3.Dot(d,Right(axis)));
+                if(ahead< -1||ahead>12||side>4.5f)continue;
+                if(Vector3.Dot(other.cachedForward,axis)<.78f){
+                    if(ApproachSpeed(other.cachedPosition,other.cachedForward,14)>=13.9f)blocked=true;
+                }else if(ahead>1&&ahead<nearest&&side<2.5f){
+                    next=other;nearest=ahead;
+                }
+            }
+            if(next==null){
+                blocked|=head.conflictWait>4||head.waiting>4||depth==0&&s.queueTime>7&&!lead.yielding;
+                break;
+            }
+            head=next;
+        }
+        g.gridlock=blocked?g.gridlock+dt:0;
+        if(g.gridlock>=4&&g.gridlock<4+dt&&lead.retreat<=0&&s.queueTime<7)lead.retreat=2.32f;
+        return g.gridlock>7;
+    }
     bool RecoveryStep(float dt){
         var g=s.guidance;
         if(!s.pilot||garage||park||s.parked||s.route.Count==0||s.backing)return false;
@@ -86,10 +130,13 @@ public partial class Chengdu {
             g.attempts=tries;g.progress=Flat(s.p);return true;
         }
         if((p-g.progress).sqrMagnitude>10*10){g.progress=p;g.attempts=0;g.stalled=0;}
-        if(s.clock<g.retry||Mathf.Abs(s.speed)>.55f||ApproachSpeed(p,f,14)<1||
-           s.queuedBehind!=null&&s.held<.2f){g.stalled=0;return false;}
-        // A stationary car alone isn't evidence of a fault (signals, queues, parking).
-        if(s.held<.1f&&s.clock>=g.contactUntil){g.stalled=0;return false;}
+        if(s.clock<g.retry||Mathf.Abs(s.speed)>.55f||ApproachSpeed(p,f,14)<1){
+            g.gridlock=g.stalled=0;return false;
+        }
+        bool locked=CrossingLock(p,f,dt);
+        if(!locked&&(s.queuedBehind!=null&&s.held<.2f||s.held<.1f&&s.clock>=g.contactUntil)){
+            g.stalled=0;return false;
+        }
         g.stalled+=dt;
         if(g.stalled<2.4f)return false;
         g.stalled=0;g.attempts++;

@@ -9,6 +9,15 @@ public partial class Chengdu {
         var t=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
         t.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);t.Apply();
         if(name=="twinBlue"||name=="twinFlow")CheckLightFrame(t,name=="twinBlue");
+        if(name=="Lin0"||name=="Xiao0"){
+            // Verify that the imported material sampled the face atlas in the actual frame.
+            int warm=0;
+            for(int i=-7;i<=7;i++)for(int j=-5;j<=5;j++){
+                var c=t.GetPixelBilinear(.5f+i*.006f,.47f+j*.012f);
+                if(c.r>.19f&&c.r>c.b*1.1f)warm++;
+            }
+            Debug.Log("AUDIT "+name+"Atlas "+(warm>=82)+" samples "+warm);
+        }
         File.WriteAllBytes(System.IO.Path.Combine(dir,name+".png"),t.EncodeToPNG());Destroy(t);
         Debug.Log("AUDIT "+name+" "+s.p);
     }
@@ -30,6 +39,39 @@ public partial class Chengdu {
         if(stepping)avatar.Pose(foot,walkYaw,0,0,s.clock);
         holdPortraitPose=false;
     }
+    IEnumerator AuditPortraitDistances(string dir,string label){
+        var group=avatar.root.GetComponentInChildren<LODGroup>();
+        if(!group||group.lodCount!=2){Debug.LogError("Missing portrait LOD "+label);yield break;}
+        var levels=group.GetLODs();
+        long Count(int k,bool clothes=false)=>levels[k].renderers.OfType<SkinnedMeshRenderer>()
+            .Where(r=>(r.name is "Jacket" or "Jersey" or "FarGarment")==clothes)
+            .Select(r=>r.sharedMesh).Sum(m=>Enumerable.Range(0,m.subMeshCount).Sum(i=>(long)m.GetIndexCount(i)/3));
+        Debug.Log($"PORTRAIT geometry {label} near {Count(0)} far {Count(1)}");
+        Debug.Log($"PORTRAIT garment {label} near {Count(0,true)} far {Count(1,true)}");
+        var save=cam.transform.position;var rot=cam.transform.rotation;var fov=cam.fieldOfView;
+        bool hud=hideHud;hideHud=true;inspecting=true;
+        var center=group.transform.TransformPoint(group.localReferencePoint);
+        var forward=Q(walkYaw)*Vector3.forward;
+        foreach(float gap in new[]{1.1f,3.1f,5.2f}){
+            cam.transform.position=center+forward*gap;
+            cam.transform.LookAt(center-Vector3.up*(gap<2?.13f:.58f));cam.fieldOfView=51;
+            yield return Capture(dir,label+"Distance"+Mathf.RoundToInt(10*gap));
+            Debug.Log($"PORTRAIT distance {label} {gap} near {levels[0].renderers[0].isVisible} far {levels[1].renderers[0].isVisible}");
+        }
+        // Inspect the bent and standing knees on opposite steps, from the side.
+        holdPortraitPose=true;
+        for(int i=0;i<2;i++){
+            avatar.Pose(foot,walkYaw,i+.28f,.95f,s.clock);
+            var pelvis=foot+Vector3.up*(label=="Lin"?.76f:.56f);
+            cam.transform.position=pelvis+Q(walkYaw-58)*Vector3.forward*(label=="Lin"?2.2f:1.68f);
+            cam.transform.LookAt(pelvis);
+            yield return Capture(dir,label+"Stride"+i);
+        }
+        avatar.Pose(foot,walkYaw,0,0,s.clock);
+        holdPortraitPose=false;
+        cam.transform.SetPositionAndRotation(save,rot);cam.fieldOfView=fov;
+        inspecting=false;hideHud=hud;
+    }
     IEnumerator Portraits(string dir){
         inspecting=true;adult.Pose(0,.14f);boy.Pose(0,.2f);
         for(int i=0;i<2;i++){
@@ -40,7 +82,7 @@ public partial class Chengdu {
                 cam.transform.position=body.TransformPoint(eye);
                 cam.transform.LookAt(body.TransformPoint(center+Vector3.up*(i==0?.006f:.018f)));
                 cam.fieldOfView=46;
-                string id=i==0?"Guide":"Scout";
+                string id=i==0?"Lin":"Xiao";
                 yield return Capture(dir,id+yaw);
                 if(yaw==45&&portraitBench){
                     var subject=i==0?adult:boy;
@@ -238,12 +280,12 @@ public partial class Chengdu {
             cam.transform.LookAt(body.TransformPoint(P(-.39f,1.063f,.51f)));
             cam.fieldOfView=63;
             for(int i=0;i<3;i++){
-                s.steer=i-1;Sync();yield return Capture(dir,"GuideGrip"+i);
+                s.steer=i-1;Sync();yield return Capture(dir,"LinGrip"+i);
             }
             s.steer=0;Sync();
             cam.transform.position=body.TransformPoint(P(-.132f,1.19f,-.432f));
             cam.transform.LookAt(body.TransformPoint(P(.39f,1.019f,-.82f)));
-            cam.fieldOfView=70;yield return Capture(dir,"ScoutPassenger");
+            cam.fieldOfView=70;yield return Capture(dir,"XiaoPassenger");
             inspecting=false;
         }
         yield return Portraits(dir);
@@ -285,11 +327,11 @@ public partial class Chengdu {
             SetPhoto(6);photoOK&=photoAngle==0;
             float clock=s.clock;
             hideHud=false;
-            yield return Capture(dir,"suvPhotoMode");
+            yield return Capture(dir,"xtPhotoMode");
             photoOK&=clock==s.clock;
             hideHud=!savedHud;s.sky=(s.sky+1)%3;LightPreset();EndPhoto();
         }
-        Debug.Log("AUDIT suvPhoto "+(photoOK&&originalSky==s.sky&&s.p==prePhoto&&photoAngle<0&&hideHud==savedHud&&s.view==savedView));
+        Debug.Log("AUDIT xtPhoto "+(photoOK&&originalSky==s.sky&&s.p==prePhoto&&photoAngle<0&&hideHud==savedHud&&s.view==savedView));
         inspecting=true;exposure.fixedExposure.value=12.2f;
         foreach(int yaw in new[]{-35,-140,-90}){
             cam.transform.position=body.TransformPoint(Q(yaw)*P(0,1.62f,yaw==-90?8:6.9f));
@@ -309,22 +351,22 @@ public partial class Chengdu {
         cam.fieldOfView=29;yield return Capture(dir,"nose");
         cam.transform.position=body.TransformPoint(P(-8.3f,1.82f,7.75f));
         cam.transform.LookAt(body.TransformPoint(P(0,.83f,.14f)));
-        cam.fieldOfView=16;yield return Capture(dir,"suvHero");
+        cam.fieldOfView=16;yield return Capture(dir,"xtHero");
         cam.transform.position=body.TransformPoint(P(0,14,0));
         cam.transform.rotation=Quaternion.LookRotation(-body.up,body.forward);
-        cam.fieldOfView=22;yield return Capture(dir,"suvTop");
+        cam.fieldOfView=22;yield return Capture(dir,"xtTop");
         // Frontal, fuel door, tail lamp and panoramic roof reference angles.
         foreach(var view in new[]{
-            ("suvFace",P(0,1.48f,5.58f),P(0,.87f,1.52f),29f),
-            ("suvRight",P(12,1.34f,.08f),P(0,.82f,0),15f),
-            ("suvRear",P(3.15f,1.89f,-5.65f),P(0,.88f,-.88f),32f),
-            ("suvHigh",P(-7,4.88f,-3.45f),P(0,.83f,0),23f)
+            ("xtFace",P(0,1.48f,5.58f),P(0,.87f,1.52f),29f),
+            ("xtRight",P(12,1.34f,.08f),P(0,.82f,0),15f),
+            ("xtRear",P(3.15f,1.89f,-5.65f),P(0,.88f,-.88f),32f),
+            ("xtHigh",P(-7,4.88f,-3.45f),P(0,.83f,0),23f)
         }){
             cam.transform.position=body.TransformPoint(view.Item2);
             cam.transform.LookAt(body.TransformPoint(view.Item3));
             cam.fieldOfView=view.Item4;
             float near=cam.nearClipPlane;
-            if(view.Item1=="suvHigh")cam.nearClipPlane=4.9f;
+            if(view.Item1=="xtHigh")cam.nearClipPlane=4.9f;
             yield return Capture(dir,view.Item1);
             cam.nearClipPlane=near;
         }
@@ -439,7 +481,7 @@ public partial class Chengdu {
             inspecting=true;
             cam.transform.position=body.TransformPoint(P(-.145f,1.267f,.47f));
             cam.transform.LookAt(body.TransformPoint(P(.39f,1.035f,.27f)));
-            cam.fieldOfView=76;yield return Capture(dir,"GuidePassenger");
+            cam.fieldOfView=76;yield return Capture(dir,"LinPassenger");
             inspecting=false;
         }
         s.view=1;yield return Capture(dir,"childPilot");
@@ -541,7 +583,7 @@ public partial class Chengdu {
         var rail=bridgeRoute[3]+Right((bridgeRoute[4]-bridgeRoute[3]).normalized)*1.79f;
         bool edges=!CanStand(rail,false)&&StreetHit(CarAt(bridgeRoute[0],0));
         Debug.Log("AUDIT bayRail "+edges+" bank "+banks.Hits(CarAt(bridgeRoute[0],0)));
-
+        
         var eye=bridgeRoute[3]+P(0,1.62f,0);
         cam.transform.position=eye;
         cam.transform.LookAt(BookPoint(2,5,0));cam.fieldOfView=30;
@@ -564,9 +606,9 @@ public partial class Chengdu {
                 else {s.clock+=.02f;Drive(.02f);Traffic(.02f);}
             }
             if(!s.parked){
-                Debug.Log($"ROUTE stalled speed {s.speed} held {s.held} queue {s.queueTime} left {s.route.Count} goal {s.route.FirstOrDefault()}");
+                Debug.Log($"ROUTE stalled speed {s.speed} held {s.held} queue {s.queueTime} behind {s.queuedBehind!=null} gridlock {s.guidance.gridlock} attempts {s.guidance.attempts} pass {s.passNodes} left {s.route.Count} goal {s.route.FirstOrDefault()}");
                 foreach(var a in job.agents)if((a.cachedPosition-s.p).sqrMagnitude<300)
-                    Debug.Log($"ROUTE car {a.cachedPosition} forward {a.cachedForward} speed {a.actual} wait {a.waiting} retreat {a.retreat}");
+                    Debug.Log($"ROUTE car {a.cachedPosition} forward {a.cachedForward} speed {a.actual} wait {a.waiting} conflict {a.conflictWait} yield {a.yielding} retreat {a.retreat}");
             }
             Debug.Log("AUDIT arrival "+Labels[id]+" "+s.parked+" "+s.p);
             if(id==4)PlazaArrival();
@@ -669,7 +711,8 @@ public partial class Chengdu {
         throttle=0;
         SelectCar(0);
     }
-    // Check the planted ankle in world space for each traveller.
+    // Test both imported armatures in world coordinates, including their
+    // Blender rest angles, FBX axis conversion and the knee skinning hierarchy.
     void ShoeCheck(bool kid){
         float error=0,slip=0,clearance=0;
         float scale=kid?.735f:1;
@@ -681,11 +724,11 @@ public partial class Chengdu {
                 var ankle=avatar.Ankle(k);
                 if(i==0)planted=ankle;
                 slip=Mathf.Max(slip,Vector3.Distance(ankle,planted));
-                error=Mathf.Max(error,Mathf.Abs(ankle.y-foot.y-.08f*scale));
+                error=Mathf.Max(error,Mathf.Abs(ankle.y-foot.y-.088f*scale));
                 clearance=Mathf.Max(clearance,avatar.Ankle(1-k).y-ankle.y);
             }
         }
-        Debug.Log("AUDIT shoe"+(kid?"Scout":"Guide")+" "+(error<.002f&&slip<.003f&&clearance>.08f)+" maxY "+error+" drift "+slip+" lift "+clearance);
+        Debug.Log("AUDIT shoe"+(kid?"Xiao":"Lin")+" "+(error<.002f&&slip<.003f&&clearance>.08f)+" maxY "+error+" drift "+slip+" lift "+clearance);
         avatar.Pose(foot,walkYaw,walkPhase,stride,s.clock);
     }
     IEnumerator CapturePortrait(string dir,string name){
@@ -727,34 +770,34 @@ public partial class Chengdu {
         Debug.Log("AUDIT shoulder "+(right>.4f&&left<-.4f&&cameraArm<1.1f)+" offsets "+right+" "+left+" arm "+cameraArm);
         lookYaw=oldYaw;lookPitch=oldPitch;footZoom=oldZoom;cameraArm=-1;
         ShoeCheck(false);
-        yield return Capture(dir,"walkGuide");
+        yield return Capture(dir,"walkLin");
         if(portraitBench){
-            yield return PortraitSample("GuideWalk",true);
-
+            yield return PortraitSample("LinWalk",true);
+            yield return AuditPortraitDistances(dir,"Lin");
         }
-        yield return CapturePortrait(dir,"GuideGold");
+        yield return CapturePortrait(dir,"LinGold");
         float timeScale=Time.timeScale;Time.timeScale=0;
         avatar.Pose(foot,walkYaw,.19f,.92f,s.clock);lookYaw=182;footZoom=3.19f;
-        yield return Capture(dir,"stepGuide");
+        yield return Capture(dir,"stepLin");
         Time.timeScale=timeScale;lookYaw=252;
         Dress(true);footZoom=2.19f;
         ShoeCheck(true);
-        yield return Capture(dir,"walkScout");
+        yield return Capture(dir,"walkXiao");
         if(portraitBench){
-            yield return PortraitSample("ScoutWalk",true);
-
+            yield return PortraitSample("XiaoWalk",true);
+            yield return AuditPortraitDistances(dir,"Xiao");
         }
-        yield return CapturePortrait(dir,"ScoutGold");
+        yield return CapturePortrait(dir,"XiaoGold");
         eyes=true;avatar.Visible(false);lookYaw=92;lookPitch=2;
         WalkCamera();
         Debug.Log("AUDIT walkEyes "+(Mathf.Abs(cam.transform.position.y-foot.y-1.155f)<.015f&&cam.transform.forward.x>.99f));
         yield return Capture(dir,"walkEyes");
         eyes=false;avatar.Visible(true);lookYaw=252;
-        bool swapped=walking&&walkKid&&!adultSeat.gameObject.activeSelf&&!juniorSeat.gameObject.activeSelf&&buddy.root.gameObject.activeSelf&&avatar.root.gameObject.activeSelf;
+        bool swapped=walking&&walkKid&&!lin.gameObject.activeSelf&&!xiao.gameObject.activeSelf&&buddy.root.gameObject.activeSelf&&avatar.root.gameObject.activeSelf;
         inputStep=Vector3.back*1.5f;
         for(int i=0;i<62;i++)WalkTick(.02f);
         inputStep=Vector3.zero;Board();
-        Debug.Log("AUDIT walkCity "+(swapped&&!walking&&adultSeat.gameObject.activeSelf&&juniorSeat.gameObject.activeSelf));
+        Debug.Log("AUDIT walkCity "+(swapped&&!walking&&lin.gameObject.activeSelf&&xiao.gameObject.activeSelf));
         SelectCar(0);
     }
     // Exercise the same interruption as a navigation command during entry.

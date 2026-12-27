@@ -19,7 +19,7 @@ public partial class Chengdu {
         }
         Debug.Log($"PLUS SUV speed {test.speed*3.6f:F2} sprint {sprint:F2}");
         Check("governor",Mathf.Abs(test.speed*3.6f-210)<1);
-        StartAt(0);ShowRoute();MarkPoint(Places[7],7);
+        StartAt(0);ShowRoute();MarkPoint(Places[7],7);FitRoute();
         yield return Capture(dir,"destination");
         DriveToMark(false);
         Check("manual",!s.pilot&&s.route.Count>1&&s.destination==7);
@@ -37,7 +37,11 @@ public partial class Chengdu {
         var before=s.p;
         var hit=Q(s.yaw)*Vector3.forward;
         Strike(s.damage,body,s.p,s.yaw,-hit,26,2.3f,.94f,true);
+        Check("sound",impacts&&scrapeSource&&strikes.All(clip=>clip&&clip.samples>8000));
         Check("heavy",s.damage.loss>=.95f&&s.damage.glassBroken&&s.damage.partLost&&s.damage.originals.Count>0);
+        float initialLoss=s.damage.loss;int initialMeshes=s.damage.originals.Count;
+        Strike(s.damage,body,s.p,s.yaw,-hit,18,2.3f,.94f,true);
+        Check("debounce",s.damage.loss==initialLoss&&s.damage.originals.Count==initialMeshes&&s.damage.hitAgain>s.clock);
         for(int i=0;i<160;i++)TickWreck(.02f);
         Check("partial",s.damage.loss>0&&s.damage.loss<.95f&&s.damage.glassBroken&&s.destination==7);
         RepairHere();
@@ -50,6 +54,25 @@ public partial class Chengdu {
         Check("recover",s.destination==7&&!s.damage.overturned&&!StreetHit(CarAt(s.p,s.yaw))&&s.route.Count>0);
         foreach(var a in job.agents)a.t.position=a.cachedPosition=P(0,-90,0);
         var east=job.agents[0];var north=job.agents[1];
+        ResumeGuidance();
+        var g=s.guidance;var axis=Q(s.yaw)*Vector3.forward;
+        east.cachedPosition=Flat(s.p)+axis*6;east.cachedForward=axis;east.actual=0;
+        s.queuedBehind=east;s.speed=0;g.contactUntil=0;
+        bool normal=true;
+        for(int i=0;i<600;i++){s.clock+=.02f;normal&=!RecoveryStep(.02f);}
+        Check("ordinary-queue",normal&&g.attempts==0);
+        s.queuedBehind=null;east.cachedPosition=Flat(s.p)-axis*5;
+        var stranded=s.p;
+        for(int i=0;i<550&&s.p==stranded;i++){
+            s.clock+=.02f;s.held=3;RecoveryStep(.02f);
+            if(s.held==0)break;
+        }
+        Check("blocked-rear",!g.reversing&&s.held==0&&s.pilot&&s.destination==7&&s.route.Count>0);
+        east.cachedPosition=P(0,-90,0);
+        s.held=3;g.stalled=2.41f;g.retry=0;
+        Check("reverse-escape",RecoveryStep(.02f)&&g.reversing);
+        TakeWheel();Check("interrupt-escape",!s.pilot&&!g.reversing&&s.destination==7);
+        s.held=0;
         void Place(Agent a,Vector3 f){
             a.prev=XZ(-4200,-4500)-f*11;a.next=a.prev+f*32;
             a.cachedForward=f;a.t.position=a.cachedPosition=a.prev;a.prioritySince=0;a.retreat=0;

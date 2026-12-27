@@ -8,7 +8,7 @@ public partial class Chengdu {
         public GameObject[] fleet;
         public Vector3 cachedPosition,cachedForward,kick;
         public Vector3 prev,next;
-        public float speed,actual,waiting,retreat,prioritySince;
+        public float speed,actual,waiting,retreat,prioritySince,conflictWait;
         public bool yielding;
         public Damage damage=new Damage();
         public Hull hull;
@@ -167,7 +167,7 @@ public partial class Chengdu {
                     SetFleet(a,Random.Range(1,6));
                 }
                 if(Arriving(start)||StreetHit(TrafficHull(a,start,Yaw(heading)),a))continue;
-                n++;a.prioritySince=0;a.yielding=false;ResetTrafficDamage(a);a.prev=r.a;a.next=r.b;
+                n++;a.prioritySince=a.conflictWait=0;a.yielding=false;ResetTrafficDamage(a);a.prev=r.a;a.next=r.b;
                 a.t.SetPositionAndRotation(start,Q(Yaw(heading)));
                 a.kick=Vector3.zero;a.actual=a.speed;a.waiting=a.retreat=0;a.cachedPosition=start;a.cachedForward=heading;a.hull=TrafficHull(a,start,Yaw(heading));
             }
@@ -222,7 +222,21 @@ public partial class Chengdu {
             }
             Vector3 goal=a.next+TrafficOffset(a.prev,a.next);
             float target=ApproachSpeed(origin+f*(HalfLength(a.kind)-2.24f),f,a.speed*(1-a.damage.loss*.85f));
-            float available=Mathf.Min(YieldDistance(origin,f,a.actual,a.kind),JunctionGap(a,f));
+            float reservation=YieldDistance(origin,f,a.actual,a.kind);
+            float junction=JunctionGap(a,f);
+            a.conflictWait=target>1&&a.actual<1.2f&&Mathf.Min(reservation,junction)<.5f?a.conflictWait+dt:0;
+            // Break a cycle of stationary reservations at walking speed. Keep
+            // signal, pedestrian, following, player and swept hull tests active.
+            if(a.conflictWait>4&&reservation>1&&junction<.5f){
+                bool first=true;
+                foreach(var rival in job.agents){
+                    if(rival==a||rival.cachedPosition.y<0||(origin-rival.cachedPosition).sqrMagnitude>16*16)continue;
+                    if(rival.actual>.25f&&Vector3.Dot(rival.cachedForward,f)<.78f||
+                       rival.conflictWait>=4&&job.agents.IndexOf(rival)<job.agents.IndexOf(a)){first=false;break;}
+                }
+                if(first){junction=1.2f;target=Mathf.Min(target,1.1f);}
+            }
+            float available=Mathf.Min(reservation,junction);
             a.yielding=target<a.speed-.1f||available<float.PositiveInfinity;
             if(available<float.PositiveInfinity)target=Mathf.Min(target,Mathf.Sqrt(7.6f*available));
             void Follow(Vector3 other,float length=2.24f){
@@ -240,7 +254,7 @@ public partial class Chengdu {
                 Follow(other.cachedPosition,HalfLength(other.kind));
             }
             a.actual=Mathf.MoveTowards(a.actual,target,dt*(a.actual>target?4.6f:2.35f));
-            var rotation=Quaternion.RotateTowards(a.t.rotation,Q(Yaw(f)),dt*115);
+            var rotation=Mathf.Abs(a.damage.spinYaw)>1?a.t.rotation:Quaternion.RotateTowards(a.t.rotation,Q(Yaw(f)),dt*115);
             var proposal=Vector3.MoveTowards(origin,goal,Mathf.Min(available,a.actual*dt));
             var hull=TrafficHull(a,proposal,rotation.eulerAngles.y);
             if(StreetHit(hull,a)){

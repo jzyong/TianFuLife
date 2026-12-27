@@ -1,7 +1,7 @@
 using UnityEngine;
 
 public partial class Chengdu {
-    // Front-wheel drive SUV. Gear ratios, differential, tyre stiffness,
+    // Front-wheel drive with the R20 rolling radius. Gear ratios, differential, tyre stiffness,
     // drag, mass distribution and damping are tuning values, not measured data.
     sealed class Chassis {
         public const float Axles=2.779f,Radius=.36425f;

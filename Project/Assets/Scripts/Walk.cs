@@ -2,7 +2,7 @@ using UnityEngine;
 using System.Linq;
 
 public partial class Chengdu {
-    // The walking rig uses its own limb lengths. Seat belts and wheel IK stay with the car.
+    // A separate rig shares the face atlas. Seat belts and wheel IK stay with the car.
     sealed partial class Walker {
         public Transform root;
         readonly Transform[] joints;
@@ -19,8 +19,8 @@ public partial class Chengdu {
             foreach(var r in renderers)r.enabled=show;
         }
         public Walker(Chengdu game,bool kid){
-            root=game.Root(kid?"Scout on foot":"Guide on foot");
-            var model=game.Traveler(root,kid,false,Vector3.zero);
+            root=game.Root(kid?"Xiao on foot":"Lin on foot");
+            var model=game.Model(root,kid?"XiaoWalk":"LinWalk",Vector3.zero);
             size=kid?.735f:1;
             var bounce=game.Root("Skylight bounce",root);bounce.localPosition=P(.26f,.75f*size+.12f,.46f);
             var fill=bounce.gameObject.AddComponent<Light>();fill.type=LightType.Point;
@@ -28,12 +28,14 @@ public partial class Chengdu {
             fill.range=1.04f;fill.intensity=532;fill.color=new Color(1,.936f,.855f);
             renderers=model.GetComponentsInChildren<Renderer>();
             portrait=new Portrait(model,kid?1.7f:0);
-            var bones=model.GetComponentsInChildren<Transform>();
+            var bones=model.GetComponentsInChildren<SkinnedMeshRenderer>().SelectMany(r=>r.bones).Where(x=>x).Distinct().ToArray();
             string[] names={"Thigh.L","Leg.L","Arm.L","Forearm.L","Thigh.R","Leg.R","Arm.R","Forearm.R","Shoe.L","Shoe.R","Head"};
             joints=names.Select(n=>bones.First(t=>t.name==n)).ToArray();
             rest=joints.Select(t=>t.localRotation).ToArray();
+            LocateGrip();
             rollAxes=joints.Select(t=>t.parent.InverseTransformDirection(Vector3.forward)).ToArray();
             axes=joints.Select(t=>t.parent.InverseTransformDirection(Vector3.right)).ToArray();
+            foreach(var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>())renderer.updateWhenOffscreen=true;
         }
         public void Sit(Vector3 p,float yaw,float t,float clock){
             float hip=.428f+.093f*size;
@@ -93,6 +95,12 @@ public partial class Chengdu {
                 Bend(k+2,(21+10*jog)*step+19*jog+1.4f*Mathf.Sin(clock*1.6f+k));
                 Bend(k+3,-5-12*stride+6*step-47*jog);
             }
+            if(shopping){
+                Bend(6,3*stride*Mathf.Cos(phase*Mathf.PI));
+                Bend(7,-7);
+                var arm=joints[6];
+                arm.rotation=Quaternion.AngleAxis(7*Mathf.Sign(Vector3.Dot(arm.position-root.position,root.right)),root.forward)*arm.rotation;
+            }
             Bend(10,.7f*Mathf.Sin(clock*1.6f)+.8f*stride*Mathf.Cos(phase*2*Mathf.PI));
             portrait.Animate(clock,false,0);
         }
@@ -137,7 +145,7 @@ public partial class Chengdu {
         var d=Q(-s.yaw)*(foot-s.p);
         if(Mathf.Abs(foot.y-s.p.y)>.52f||footBelow!=garage||Mathf.Abs(d.x)>2.72f||Mathf.Abs(d.z)>2.1f){Tell("请靠近车门再上车");return;}
         EndPair();
-        noteEnd=0;Sync();
+        noteEnd=0;PutInCar();Sync();
     }
     bool captureMouse=true;
     void WalkCursor(){
@@ -149,6 +157,7 @@ public partial class Chengdu {
     void OnApplicationFocus(bool focus){
         if(!walking)return;
         if(!focus){
+            if(menu==OrchardMenu)LeaveStall();
             menu=4;inputStep=footVelocity=Vector3.zero;
         }
         WalkCursor();
@@ -169,7 +178,7 @@ public partial class Chengdu {
         WalkCursor();
         Spot(Input.GetKey(KeyCode.V)&&menu==0&&Application.isFocused,Input.mouseScrollDelta.y);
         if(menu!=0||!Application.isFocused){inputStep=Vector3.zero;return;}
-        if(Input.GetKeyDown(KeyCode.E)&&!spotting){if(!TryLift()&&!riding&&!StartTour()&&!StartSlide()&&!TakeSeat())Board();return;}
+        if(Input.GetKeyDown(KeyCode.E)&&!spotting){if(!Browse()&&!TryLift()&&!riding&&!StartTour()&&!StartSlide()&&!TakeSeat())Board();return;}
         if(Input.GetKeyDown(KeyCode.R)){
             EndPair();SelectCar(0);return;
         }

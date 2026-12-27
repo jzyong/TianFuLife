@@ -127,7 +127,7 @@ public partial class Chengdu {
             int count=Mathf.RoundToInt(Vector3.Distance(start,end));
             for(int k=0;k<count;k++){
                 float u=(k+.5f)/count;
-                b.Strip("eeeee5",Vector3.Lerp(a.At(1,0),z.At(1,0),u),
+                b.RoadPaint("eeeee5",Vector3.Lerp(a.At(1,0),z.At(1,0),u),
                     Vector3.Lerp(a.At(4.8f,0),z.At(4.8f,0),u),.46f,.058f);
             }
             // Light the approaches from the two existing pole positions.

@@ -19,7 +19,7 @@ public partial class Chengdu {
         string direction=Mathf.Abs(angle)>135?"后方":angle>25?"右侧":angle< -25?"左侧":"前方";
         float x=walking?w-238:24,y=walking?24:104;
         RectFill(x,y,214,42,Ink);RectFill(x,y,3,42,PinInk);
-        TextAt(x+12,y+7,to.magnitude<5?"已到标记附近":"标记  "+direction+"   直线 "+DistanceText(to.magnitude),15,PinInk,199);
+        TextAt(x+12,y+7,to.magnitude<5?(IsGrocerPin?"已到小满生鲜":"已到标记附近"):(IsGrocerPin?"生鲜  ":"标记  ")+direction+"   直线 "+DistanceText(to.magnitude),15,PinInk,199);
     }
 
     const int ChartW=1120,ChartH=526;
@@ -40,6 +40,7 @@ public partial class Chengdu {
     void FitRoute(){
         var bounds=new Bounds(Flat(MapEye),walking?XZ(170,120):XZ(290,245));
         foreach(var q in s.route)bounds.Encapsulate(q);
+        if(previewPath!=null)foreach(var q in previewPath)bounds.Encapsulate(q);
         if(walking)bounds.Encapsulate(Flat(s.p));
         if(Returning){
             for(int i=0;i<=returnIndex;i++)bounds.Encapsulate(footsteps[i].p);
@@ -64,10 +65,11 @@ public partial class Chengdu {
     void PreviewPoint(){
         previewPath=null;
         if(!s.pin.HasValue||walking)return;
-        var target=s.landmark>0?ParkingTarget(s.landmark):s.pin.Value;
+        var target=s.landmark>0?ParkingTarget(s.landmark):MarkApproach;
         if(target.x< -5600||target.x>2350||target.z>13000||target.z< -11550)return;
         var end=Nearest(target);
         if((end-target).sqrMagnitude>180*180&&s.landmark<0)return;
+        if(s.route.Count>0&&s.destination==(s.landmark<0?MapStop:s.landmark)&&end==s.guidance.end)return;
         var from=ForwardNode(Flat(s.p));
         var route=Path(from,end);
         if(route.Count<2||(route[route.Count-1]-end).sqrMagnitude>1)return;
@@ -80,12 +82,12 @@ public partial class Chengdu {
     void DriveToMark(bool automatic=true){
         if(walking||!s.pin.HasValue)return;
         if(s.landmark>=0){Navigate(s.landmark,s.landmark==0?null:previewPath,automatic);return;}
-        Vector3 target=s.pin.Value,p=Flat(s.p);
+        Vector3 target=MarkApproach,p=Flat(s.p);
         if(target.x< -5600||target.x>2350||target.z>13000||target.z< -11550){mapStatus="已超出探索范围，请重新标记";return;}
         var end=Nearest(target);
         if(end.x< -5600||end.x>2350||end.z>13000||end.z< -11550||(end-target).sqrMagnitude>180*180){mapStatus="离路网太远，请靠近道路标记";return;}
         var route=previewPath??Path(ForwardNode(p),end);
-        if((route[route.Count-1]-end).sqrMagnitude>1){mapStatus="此处路网未连通，请另选位置";return;}
+        if(route.Count==0||(route[route.Count-1]-end).sqrMagnitude>1){mapStatus="此处路网未连通，请另选位置";return;}
         foreach(var v in route)if(v.x< -5600||v.x>2350||v.z>13000||v.z< -11550){
             mapStatus="路线超出探索范围，请另选位置";return;
         }
@@ -208,7 +210,7 @@ public partial class Chengdu {
         Rect pane=new Rect(x+18,top+68,width-36,h);
         RectFill(x,top,width,h+170,Ink);RectFill(x,top,width,3,Mint);
         TextAt(x+20,top+14,walking?"步行探索":s.pilot?StopName(s.destination):"城市地图",23,Color.white,205);
-        string title=Returning?"原路回车   "+DistanceText(BackDistance):s.route.Count>0?"路线剩余   "+DistanceText(Remaining()):walking?"距车   "+DistanceText((foot-s.p).magnitude):"自由探索";
+        string title=Returning?"原路回车   "+DistanceText(BackDistance):previewPath!=null?"路线预览":s.route.Count>0?"路线剩余   "+DistanceText(Remaining()):walking?"距车   "+DistanceText((foot-s.p).magnitude):"自由探索";
         TextAt(x+232,top+18,title,17,Gold,200);
         if(Btn(x+width-407,top+12,124,"当前位置"))FocusMap(MapEye,walking?3.8f:1.85f);
         if(Btn(x+width-276,top+12,119,"查看全程"))FitRoute();
@@ -241,10 +243,13 @@ public partial class Chengdu {
         TextAt(pane.x+15,pane.yMax-39,DistanceText(metre),13,Pale);
         TextAt(pane.xMax-288,pane.yMax-29,"© OpenStreetMap contributors   ·   ODbL",11,Pale,275,TextAnchor.MiddleRight);
         float y0=pane.yMax+7;
-        string status=mapStatus!=""?mapStatus:s.pin.HasValue?(s.landmark<0?"地图标记":Labels[s.landmark])+"   ·   直线 "+DistanceText(Flat(s.pin.Value-MapEye).magnitude):"点击标记地点   ·   拖动平移   ·   滚轮缩放";
-        TextAt(pane.x,y0,status,16,s.pin.HasValue?PinInk:Pale,376);
-        TextAt(pane.x,y0+33,previewPath!=null?"绿色  当前路线    金色  预览    右键  清除标记":"绿色  当前位置     金色  地标与车位     右键  清除标记",14,Pale,396);
+        string status=mapStatus!=""?mapStatus:s.pin.HasValue?(s.landmark<0?(IsGrocerPin?"小满生鲜":"地图标记"):Labels[s.landmark])+"   ·   直线 "+DistanceText(Flat(s.pin.Value-MapEye).magnitude):"点击标记地点   ·   拖动平移   ·   滚轮缩放";
+        bool compact=pane.width<940;
+        if(compact&&!s.pin.HasValue&&mapStatus=="")status="点击标记地点   ·   拖动平移";
+        TextAt(pane.x,y0,status,16,s.pin.HasValue?PinInk:Pale,Mathf.Min(376,pane.width-548));
+        TextAt(pane.x,y0+33,compact?"滚轮缩放    右键清除标记":previewPath!=null?"绿色  当前路线    金色  预览    右键  清除标记":"绿色  当前位置     金色  地标与车位     右键  清除标记",14,Pale,396);
         float right=pane.xMax;
+        if(Btn(right-542,y0+6,121,"小满生鲜"))MarkGrocer();
         if(Btn(right-409,y0+6,55," - "))ZoomAt(MidChart,.5f);
         if(Btn(right-348,y0+6,55,"+"))ZoomAt(MidChart,2);
         if(walking){

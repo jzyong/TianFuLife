@@ -55,7 +55,8 @@ public partial class Chengdu {
             queue=ApproachSpeed(pos,direction,14)>=14&&ApproachSpeed(waiting.cachedPosition,waiting.cachedForward,14)>=14;
         }
         s.queueTime=queue?s.queueTime+dt:0;
-        if(s.queueTime>2.75f&&!waiting.yielding&&waiting.retreat<=.25f)waiting.retreat=2.32f;
+        if(s.queueTime>2.75f&&s.queueTime<2.75f+dt&&!waiting.yielding&&waiting.retreat<=.25f)
+            waiting.retreat=2.32f;
         // A normal queue must not disappear after an arbitrary timeout.
         if(waiting!=null&&waiting.yielding)s.queueTime=0;
         return target;

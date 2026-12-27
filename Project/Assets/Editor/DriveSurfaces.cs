@@ -4,6 +4,11 @@ using UnityEngine.Rendering.HighDefinition;
 
 public sealed class DriveSurfaces : AssetPostprocessor {
     void OnPreprocessTexture(){
+        if(assetPath.StartsWith("Assets/Resources/Models/")&&assetPath.EndsWith("Face.png")){
+            var face=(TextureImporter)assetImporter;
+            face.mipmapEnabled=true;face.textureCompression=TextureImporterCompression.Uncompressed;
+            face.filterMode=FilterMode.Trilinear;face.anisoLevel=4;return;
+        }
         if(!assetPath.StartsWith("Assets/Resources/Surfaces/"))return;
         var t=(TextureImporter)assetImporter;
         if(assetPath.EndsWith(".hdr")){
@@ -12,6 +17,7 @@ public sealed class DriveSurfaces : AssetPostprocessor {
             t.sRGBTexture=false;
         }else{
             if(assetPath.EndsWith("Normal.jpg")||assetPath.EndsWith("Normal.png"))t.textureType=TextureImporterType.NormalMap;
+            if(assetPath.EndsWith("SkinResponse.png"))t.sRGBTexture=false;
             t.anisoLevel=8;
         }
     }
@@ -41,6 +47,7 @@ public sealed class DriveSurfaces : AssetPostprocessor {
         ReadingSurfaces.Prepare();
         StreetStone.Prepare();
         DriveDetail.Prepare();
+        PortraitRootsImporter.Prepare();
         AssetDatabase.SaveAssets();
     }
 }

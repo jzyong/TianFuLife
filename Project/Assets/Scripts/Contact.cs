@@ -161,6 +161,12 @@ public partial class Chengdu {
         c.sideSpeed=Mathf.Abs(across)<.05f?0:across;
         // The outer front or rear corner generates a short yaw impulse on a scrape.
         float torque=Vector3.Dot(n,right)*Vector3.Dot(-n,forward);
+        if(moving){
+            // Offset bumper contacts apply a moment even for parallel headings.
+            var lever=Flat(other.cachedPosition-s.p)*.5f;
+            torque+=Mathf.Clamp(Vector3.Dot(lever,forward)*Vector3.Dot(n,right)-
+                Vector3.Dot(lever,right)*Vector3.Dot(n,forward),-1,1)*.48f;
+        }
         c.yawRate=Mathf.Clamp(c.yawRate*.42f+torque*.28f*impulse,-.9f,.9f);
         if(closing>1.5f)c.Shock(Vector3.Dot(change,forward),Vector3.Dot(change,right));
         // Continue along the wall for the unused time, sweeping that leg too.

@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.Rendering.HighDefinition;
 
 public partial class Chengdu {
-    // Solve from rest pose in vehicle space. Sides follow the neutral arm positions.
+    // Solve from rest pose in vehicle space. Sides follow the exported FBX arm positions.
     sealed class Grip {
         readonly Transform upper,lower,frame;
         readonly Vector3 shoulder,arm,forearm;
@@ -100,27 +100,33 @@ public partial class Chengdu {
     }
     void Interior(){
         ScreenSetup();
-        adult=new Portrait(adultSeat,.8f);boy=new Portrait(juniorSeat,2.62f);
+        adult=new Portrait(lin,.8f);boy=new Portrait(xiao,2.62f);
         bool child=mode!=0;
-        var driver=child?juniorSeat:adultSeat;
-        var bones=driver.GetComponentsInChildren<Transform>();
+        var driver=child?xiao:lin;
+        var bones=driver.GetComponentsInChildren<SkinnedMeshRenderer>().SelectMany(r=>r.bones).Where(t=>t).Distinct().ToArray();
         Transform Bone(string id)=>bones.First(t=>t.name==id);
         driverHead=Bone("Head");
         headRest=Quaternion.Inverse(body.rotation)*driverHead.rotation;
         hands=new[]{".R",".L"}.Select(k=>new Grip(body,Bone("Arm"+k),Bone("Forearm"+k),driver.localPosition,child)).ToArray();
-        var rider=child?adultSeat:juniorSeat;
-        var passenger=rider.GetComponentsInChildren<Transform>();
+        var rider=child?lin:xiao;
+        var passengerSkins=rider.GetComponentsInChildren<SkinnedMeshRenderer>();
+        var passenger=passengerSkins.SelectMany(t=>t.bones).Where(t=>t).Distinct().ToArray();
         resting=new[]{".R",".L"}.Select(k=>new Grip(body,passenger.First(t=>t.name=="Arm"+k),
             passenger.First(t=>t.name=="Forearm"+k),rider.localPosition,!child)).ToArray();
+        foreach(var renderer in passengerSkins){
+            var mesh=renderer.sharedMesh;
+            for(int i=0;i<mesh.blendShapeCount;i++)
+                if(mesh.GetBlendShapeName(i).EndsWith("RestHand"))renderer.SetBlendShapeWeight(i,100);
+        }
         void Fill(Vector3 loc,float power){
             var fill=Root("Cabin bounce",body);fill.localPosition=loc;
             var l=fill.gameObject.AddComponent<Light>();l.type=LightType.Point;
             fill.gameObject.AddComponent<HDAdditionalLightData>();l.range=.83f;l.intensity=power;
             l.color=new Color(1,.91f,.81f);
         }
-        Fill(adultSeat.localPosition+P(.165f,.773f,.44f),183);
-        Fill(adultSeat.localPosition+P(-.27f,.684f,.295f),66);
-        Fill(juniorSeat.localPosition+P(-.19f,.60f,.385f),108);
+        Fill(lin.localPosition+P(.165f,.773f,.44f),183);
+        Fill(lin.localPosition+P(-.27f,.684f,.295f),66);
+        Fill(xiao.localPosition+P(-.19f,.60f,.385f),108);
         Transform Needle(float x){
             var t=Root("Needle",body);t.localPosition=P(x,1.069f,.679f-.3f*(x+.252f)*(x+.252f));
             Part(t,"ff263c!",P(0,.019f,0),P(.0026f,.047f,.002f));
@@ -154,8 +160,8 @@ public partial class Chengdu {
             gripError=Mathf.Max(gripError,grip.Place(target));
         }
         foreach(var arm in resting){
-            var lap=mode==0?juniorSeat.localPosition+P(arm.side*.108f,.110f,.272f)*.735f:
-                            adultSeat.localPosition+P(arm.side*.106f,.112f,.275f);
+            var lap=mode==0?xiao.localPosition+P(arm.side*.108f,.110f,.272f)*.735f:
+                            lin.localPosition+P(arm.side*.106f,.112f,.275f);
             arm.Place(lap);
         }
         driverHead.rotation=body.rotation*Q(13*s.steer)*headRest;

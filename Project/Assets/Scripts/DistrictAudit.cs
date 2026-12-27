@@ -86,7 +86,7 @@ public partial class Chengdu {
             if(entry.Value.Count!=3)continue;
             int sides=0;
             foreach(var edge in entry.Value)for(int k=-1;k<=1;k+=2)
-                if(ThroughShoulder(edge,entry.Key,k*(edge.w*.5f-.2f),out _))sides++;
+                if(ThroughShoulder(edge,entry.Key,k*(edge.w*.5f-WhiteInset),out _))sides++;
             if(sides==2)closed++;else if(sides!=0)broken++;
         }
         foreach(var p in new[]{LanePost(f),WanPost}){

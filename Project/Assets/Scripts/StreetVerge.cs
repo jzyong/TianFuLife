@@ -113,9 +113,9 @@ public partial class Chengdu {
                         }
                     }
                     if(i%8==4){
-                        var grate=p-n*.27f;
-                        trim.Box("374047",grate+Vector3.up*.029f,P(.36f,.012f,.66f),yaw);
-                        for(int k=-3;k<=3;k++)trim.Box("858580",grate+f*k*.084f+Vector3.up*.036f,P(.31f,.008f,.032f),yaw);
+                        var grate=p-n*.108f;
+                        trim.Box("374047",grate+Vector3.up*.029f,P(.188f,.012f,.66f),yaw);
+                        for(int k=-3;k<=3;k++)trim.Box("858580",grate+f*k*.084f+Vector3.up*.036f,P(.153f,.008f,.032f),yaw);
                     }
                     // Recessed, low planting only. Keep corners, crossing sightlines and B2 free.
                     if(prev&&next&&(p-Interchange).sqrMagnitude>33*33&&(p-Junction).sqrMagnitude>27*27&&

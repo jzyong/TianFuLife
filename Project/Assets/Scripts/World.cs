@@ -15,6 +15,7 @@ public partial class Chengdu {
         public int limit,count;
         public float pitch=>w/count;
         public float cutIn,cutOut,seamIn,seamOut;
+        public float dashOrigin=float.NaN;
         public float outer=>Shift+w*.5f-pitch*.5f;
         public bool SixLane=>one&&(name=="锦翰路"||name=="定安路"&&Mathf.Abs((a.x+b.x)*.5f-300)<810);
         // OSM stores separate carriageways. Move the reconstructed outer curb
@@ -70,7 +71,7 @@ public partial class Chengdu {
             edge.seamIn=Seam(edge,edge.a);edge.seamOut=Seam(edge,edge.b);
             edge.cutIn=ClearEnd(edge,edge.a);edge.cutOut=ClearEnd(edge,edge.b);
         }
-        MapMouths();MapVerges();ReadWanan();PrepareAvenue();
+        LinkPaint();MapMouths();MapVerges();ReadWanan();PrepareAvenue();
         foreach(var road in streets)if(Landscaped(road))Boulevard(null,road,Vector3.Distance(road.a,road.b));
         hexu=Rows("Hexu").ToArray();
         ReadBookWalk();

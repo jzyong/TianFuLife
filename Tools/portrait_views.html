@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>面部轮廓对照 · 成都驾驶</title>
+<style>
+*{box-sizing:border-box}body{background:#111c20;color:#f4f3ed;font:15px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:auto;max-width:1320px;padding:2.5vw 4vw;font-variant-numeric:tabular-nums}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header{border-bottom:1px solid #3a454b;padding-bottom:18px;letter-spacing:1px;font-size:13px}h1{font-size:clamp(27px,3.2vw,46px);margin:24px 0 8px}p,footer{color:#aabbbd}footer{border-top:1px solid #394a50;margin-top:28px;padding-top:18px;font-size:13px}button{background:none;font:inherit;color:#e7eeef;cursor:pointer;border:1px solid #45575a;border-radius:6px;padding:7px 15px}button[aria-pressed=true]{background:#a0ead5;color:#0a2623;border-color:transparent}a{color:#a0ead5;text-decoration:none}main{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:26px}article{min-width:0}.frame{position:relative;aspect-ratio:16/9;overflow:hidden;border-radius:8px}.frame img{height:100%;width:100%;object-fit:cover;transform:scale(1.17)}.frame span{position:absolute;left:10px;bottom:10px;background:#132124cf;border-radius:5px;padding:5px 11px}table{width:100%;border-collapse:collapse}th,td{font-weight:400;text-align:right;border-bottom:1px solid #34474a;padding:7px 0}th{color:#afc1c6}th:first-child,td:first-child{text-align:left}td button{border:0;padding:1px 6px}.plot{background:#17272c;padding:14px 20px;border-radius:8px}svg{width:100%;max-height:505px;display:block}.green{color:#86e3c6}.warm{color:#f9bc81}nav div{display:flex;gap:7px;align-items:center}footer p{max-width:92ch}h2{font-size:17px}#refs{font-size:13px;color:#9cbbbf}@media(max-width:770px){main{grid-template-columns:1fr}body{padding:18px}}
+</style>
+<header><b>LIFE IN TIANFU　 /　 0.8.0</b><a href="index.html#Lin0">返回实机图集 ↗</a></header>
+<h1>脸形与五官对照</h1>
+<p>用正面和斜侧面实机截图，检查同一批特征点相对多张照片中位位置的偏移。选择表格中的部位可在右图查看。</p>
+<nav><div><button>女主角</button><button>男孩</button></div><div><button>正面</button><button>45° 斜侧面</button></div><div><button>0.7</button><button>0.8</button></div></nav>
+<main><article><div class="frame"><img id="shot" alt="车内实机画面"><span id="label"></span></div>
+<table><thead><tr><th>部位</th><th>0.7</th><th>0.8</th><th>变化</th></tr></thead><tbody id="table"></tbody></table></article>
+<article class="plot"><div class="row"><b id="region"></b><div><span class="warm">○ 参考中位值</span>　<span class="green">● 实机</span></div></div>
+<svg id="chart" role="img" aria-label="眼角归一后参考和游戏的特征点连线" viewBox="-104 -52 208 208"></svg>
+<div id="refs"></div></article></main>
+<footer>
+<p>以两个外眼角中点为原点，外眼角间距记为 100。使用每张图的估计深度补偿头部转角，再投影到正面。每个点对多张参考图的横纵坐标分别取中位数。表中为各部位的平均平面距离，负变化代表偏差减小。该指标不能换算成相似度百分比。</p>
+<p>这组照片未参与最初的网格拟合和贴图投影，现已用于本轮造型校正。表情、遮挡和单目深度误差会影响位置，尤其是张嘴时的下颌与斜侧面的远端轮廓。男孩新机位上移 3.9 厘米并后退约 5 厘米，正面和斜侧面均重新取景。数据包含取景差异。详见 <a href="primary.html">主参考对照</a>。图集另列 <a href="landmarks.txt">其他单张参考测量</a>，其二维对齐方式不同，数值不可直接混用。</p>
+本地私人测试　·　不包含原始照片　·　<a href="验收记录.md">验收记录</a></footer>
+<script>
+const db=/*MEASURES*/,el=id=>document.getElementById(id),state=[location.hash==='#Xiao'?1:0,0,1],ids=['Lin','Xiao'],cuts=[0,6,12,17,23,30],regions=['全部 30 点','眼睑','眉弓','鼻部','嘴唇','轮廓']
+let region=0
+const f=x=>x.toFixed(2)
+function render(){
+ const [id,side,ver]=state,name=ids[id],sample=db[name],row=sample.rows[side+2*ver]
+ document.querySelectorAll('nav div').forEach((div,i)=>div.querySelectorAll('button').forEach((b,j)=>{b.setAttribute('aria-pressed',state[i]===j);b.onclick=()=>{state[i]=j;render()}}))
+ el('shot').src=(ver?'':'v7/')+name+row.angle+'.png'
+ el('label').textContent=row.version+'　 /　'+(side?'斜侧面':'正面')
+ el('refs').textContent='参考照片编号　'+sample.used.join('、')+(sample.missing.length?'　未检出 '+sample.missing.join('、'):'')
+ el('region').textContent=regions[region]
+ el('table').innerHTML=regions.map((s,i)=>{
+  const a=sample.rows[side].error[i],b=sample.rows[side+2].error[i],delta=b-a
+  return '<tr><td><button aria-pressed="'+(region===i)+'">'+s+'</button></td><td>'+f(a)+'</td><td>'+f(b)+'</td><td class="'+(delta<0?'green':'warm')+'">'+(delta>0?'+':'')+f(delta)+'</td></tr>'
+ }).join('')
+ el('table').querySelectorAll('button').forEach((btn,i)=>btn.onclick=()=>{region=i;render()})
+ let svg=''
+ for(let i=-100;i<=150;i+=25)svg+='<path stroke="#294046" stroke-width=".3" d="M'+i+' -50V150 M-100 '+i+'H100"/>'
+ svg+='<path d="M-50 0H50" stroke="#7b9297" stroke-dasharray="1 2" stroke-width=".5"/>'
+ row.points.forEach(([x,y],i)=>{
+  const [a,b]=sample.median[i],show=region===0||(i>=cuts[region-1]&&i<cuts[region])
+  svg+='<g opacity="'+(show?1:.12)+'"><path d="M'+x+' '+(-y)+'L'+a+' '+(-b)+'" stroke="#cfdee1" stroke-width=".49"/><circle cx="'+a+'" cy="'+(-b)+'" r="1.5" stroke="#f9bc81" stroke-width=".6" fill="none"/><circle cx="'+x+'" cy="'+(-y)+'" r="1" fill="#86e3c6"/></g>'
+ })
+ el('chart').innerHTML=svg
+}
+render()
+</script></html>

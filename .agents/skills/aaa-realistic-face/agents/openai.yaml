@@ -1,0 +1,4 @@
+interface:
+  display_name: "3A 角色 · 写实面部"
+  short_description: "用多视角校准脸型与五官，保留人物辨识度并检查表情变形"
+  default_prompt: "请用 $aaa-realistic-face 检查角色正面、侧面和四分之三视角的脸型，并找出影响相似度的主要原因。"

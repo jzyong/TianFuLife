@@ -1,0 +1,4 @@
+interface:
+  display_name: "3A 角色 · 眼睛与视线"
+  short_description: "协调角膜、虹膜、眼睑和泪线，检查双眼视线与闭眼接触效果"
+  default_prompt: "请用 $aaa-realistic-eyes 检查双眼转动和眨眼时的虹膜、眼睑与泪线，定位穿插或漏白。"

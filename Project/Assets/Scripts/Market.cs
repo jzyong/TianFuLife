@@ -26,6 +26,7 @@ public partial class Chengdu {
                 if(r.name!="MarketFit")r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             }
         }
+        AttachBag(root);
         // Quality() may have been called before the first model import.
         Quality(quality);
         foreach(var row in Rows("Market")){

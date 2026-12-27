@@ -19,20 +19,20 @@ public partial class Chengdu {
             var mast=a.line+r*(a.width*.5f+1.134f);
             SignalHead(b,t,mast,f,a.index);
             float half=a.width*.5f;
-            b.Strip("eeeee5",a.line-r*half,a.line+r*half,.407f,.086f);
+            b.RoadPaint("eeeee5",a.line-r*half,a.line+r*half,.407f,.086f);
             // Both divided roads use the same three lanes as routing and paint.
             const int lanes=3;
             for(int i=0;i<lanes;i++){
                 int lane=i==0?-1:i==lanes-1?1:0;
                 var p=a.line+r*((i+.5f)*a.width/lanes-half)-f*9;
-                b.Strip("eeeee5",p-f*2.35f,p+f*1.82f,.216f,.073f);
+                b.RoadPaint("eeeee5",p-f*2.35f,p+f*1.82f,.216f,.073f);
                 for(int edge=-1;edge<=1;edge+=2)
-                    b.Strip("eeeee5",p+f*1.91f,p+f*.54f+r*.62f*edge,.208f,.074f);
+                    b.RoadPaint("eeeee5",p+f*1.91f,p+f*.54f+r*.62f*edge,.208f,.074f);
                 if(lane==0)continue;
                 var bend=p-f*.23f+r*(lane*.94f);
-                b.Strip("eeeee5",p-f*1.05f,bend,.19f,.074f);
-                b.Strip("eeeee5",bend-r*(lane*.52f),bend,.16f,.074f);
-                b.Strip("eeeee5",bend-f*.58f,bend,.16f,.074f);
+                b.RoadPaint("eeeee5",p-f*1.05f,bend,.19f,.074f);
+                b.RoadPaint("eeeee5",bend-r*(lane*.52f),bend,.16f,.074f);
+                b.RoadPaint("eeeee5",bend-f*.58f,bend,.16f,.074f);
             }
         }
     }

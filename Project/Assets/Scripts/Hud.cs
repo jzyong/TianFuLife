@@ -144,6 +144,7 @@ public partial class Chengdu {
             TextAt(x0+180,657,"左右键切换   右键旋转   滚轮变焦   K 光照   P 隐藏   O 返回",15,Color.white);
             return;
         }
+        if(menu==OrchardMenu){OrchardPanel(w);return;}
         if(menu==5){
             RectFill(0,0,w,720,new Color(0,.015f,.035f,.63f));
             RoutePanel(w);return;
@@ -152,6 +153,7 @@ public partial class Chengdu {
         if(Returning&&menu==0)GuideBack(w);
         else if(s.pin.HasValue&&menu==0&&!park&&!train)PinGuide(w);
         if(walking&&menu!=6){
+            FreshHint(w);
             RectFill(24,24,266,76,Ink);RectFill(24,24,4,76,Mint);
             TextAt(41,32,(walkKid?"小朋友":"女主角")+"   /   "+(ridingLift!=null?"电梯":rooftop!=null?"空中花园":footBelow?"地下车库":park?"自由乐园":"成都街头"),16,Mint);
             var to=Flat(s.p-foot);
@@ -243,7 +245,7 @@ public partial class Chengdu {
         RectFill(w-218,620,174,3,ColorOf("536578"));RectFill(w-218,620,174*Mathf.Clamp01(Mathf.Abs(s.speed)/(train?72:s.car==0?Chassis.TopSpeed:39)),3,Mint);
         TextAt(w-220,628,s.car==0?"SUV   /   "+(s.speed<0?"R":"D"+s.chassis.gear)+"   "+Mathf.RoundToInt(s.chassis.rpm)+" rpm":Status(),14,Pale);
         RectFill(0,683,w,37,Ink);
-        TextAt(24,687,"W S  加减速     A D  转向     空格  制动     C  镜头     B  后视    E  上下车    O  看车    K  天气    Tab  托管     M  地图     V  车库     F  模式     G  画质     H  出生点    R  复位     Esc  菜单",14,Color.white,w-32);
+        TextAt(24,687,"W S  加减速     A D  转向     空格  制动     C  镜头     B  后视    E  上下车    O  看车    K  天气    Tab  托管     M  地图     V  车库     F  模式     G  画质     H  出生点    R  修复复位     Esc  菜单",14,Color.white,w-32);
         TextAt(w-328,657,"© OpenStreetMap contributors  ·  ODbL",11,Color.white,309,TextAnchor.MiddleRight);
         string tip=Time.unscaledTime<noteEnd?note:Hint();
         if(tip!=""){

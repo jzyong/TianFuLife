@@ -24,7 +24,7 @@ public partial class Chengdu {
             walkers[k]??=new Walker(this,k==1);
             walkers[k].root.gameObject.SetActive(true);walkers[k].Visible(true);
         }
-        adultSeat.gameObject.SetActive(false);juniorSeat.gameObject.SetActive(false);
+        lin.gameObject.SetActive(false);xiao.gameObject.SetActive(false);
         companionYaw=walkYaw;companionPhase=companionStride=0;
         trail.Clear();trail.Add((foot,footBelow));
         avatar.Pose(foot,walkYaw,walkPhase,stride,s.clock);
@@ -34,7 +34,7 @@ public partial class Chengdu {
         footsteps.Clear();returnIndex=-1;lastMapCount=-1;
         spotting=false;ResetLift();CancelTour();tourDone=false;gardenGuide=0;riding=false;seated=false;seatProgress=0;walking=false;WalkCursor();trail.Clear();inputStep=footVelocity=Vector3.zero;
         foreach(var person in walkers)person?.root.gameObject.SetActive(false);
-        adultSeat.gameObject.SetActive(true);juniorSeat.gameObject.SetActive(true);
+        lin.gameObject.SetActive(true);xiao.gameObject.SetActive(true);
     }
     void Dress(bool kid){
         if(kid==walkKid||!walking)return;

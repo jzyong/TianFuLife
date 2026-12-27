@@ -5,12 +5,12 @@ public partial class Chengdu {
     // The committed endpoint is independent of the editable map pin.
     sealed class Guidance {
         public Vector3 anchor, end;
-        public float offCourse, retry, stalled, contactUntil, escapeUntil;
+        public float gridlock, offCourse, retry, stalled, contactUntil, escapeUntil;
         public int attempts,passSign=1;
         public bool reversing;
         public Vector3 escape, progress;
         public void CancelAction(){
-            reversing=false; stalled=contactUntil=escapeUntil=0; attempts=0;
+            reversing=false; gridlock=stalled=escapeUntil=0; attempts=0;
         }
     }
     void TakeWheel(){

@@ -19,6 +19,39 @@ public partial class Chengdu {
         }
         return Mathf.Min(17,cut);
     }
+    // Carry distance along a whole chain instead of restarting a dash at
+    // each OSM vertex or tile boundary. Reversed segments mirror the 4 m
+    // stroke in its 10 m repeat. A junction or lane-count change ends a run.
+    static bool HasDashes(Street e)=>e.count>(e.one?1:2);
+    void LinkPaint(){
+        var todo=new Queue<Street>();
+        foreach(var seed in streets){
+            if(!HasDashes(seed)||!float.IsNaN(seed.dashOrigin))continue;
+            var f=seed.Dir;var start=seed.a+Right(f)*seed.Shift;
+            float phase=Mathf.Abs(f.x)>Mathf.Abs(f.z)?start.x*Mathf.Sign(f.x):start.z*Mathf.Sign(f.z);
+            seed.dashOrigin=Mathf.Repeat(phase,10);
+            todo.Enqueue(seed);
+            while(todo.Count>0){
+                var road=todo.Dequeue();
+                void Extend(Vector3 node,bool atEnd){
+                    var arms=branches[node];
+                    var other=arms[0]==road?arms[1]:arms[0];
+                    if(other.count!=road.count||!float.IsNaN(other.dashOrigin))return;
+                    bool reverse=other.b==node;
+                    float station=road.dashOrigin+(atEnd?(road.b-road.a).magnitude:0);
+                    if(atEnd==reverse)station=4-station;
+                    if(reverse)station-=(other.b-other.a).magnitude;
+                    other.dashOrigin=Mathf.Repeat(station,10);
+                    todo.Enqueue(other);
+                }
+                if(!float.IsNaN(road.seamIn))Extend(road.a,false);
+                if(!float.IsNaN(road.seamOut))Extend(road.b,true);
+            }
+        }
+    }
+    // Keep a continuous gutter for the curb inlet and a small dry margin.
+    // The same inset applies at both ends of a seam, even as the verge LOD changes.
+    const float WhiteInset=.36f;
     void MarkRoad(Batch batch,Street edge,Vector3 start,float length){
         float from=edge.cutIn,to=length-edge.cutOut;
         if(to-from<.15f)return;
@@ -65,25 +98,32 @@ public partial class Chengdu {
         }
         if(to-from>.15f)Paint(from,to);
         void Paint(float from,float to){
-        void Stripe(float offset,string ink,float width,bool dashed=false,bool border=false){
-            Vector3 origin=start+r*offset;
-            float lo=from==0&&!float.IsNaN(edge.seamIn)?(edge.Shift+offset)*edge.seamIn:from;
-            float hi=to==length&&!float.IsNaN(edge.seamOut)?to+(edge.Shift+offset)*edge.seamOut:to;
-            if(border&&from>0&&from==edge.cutIn&&ThroughShoulder(edge,edge.a,offset,out var enter))lo=enter;
-            if(border&&to<length&&to==length-edge.cutOut&&ThroughShoulder(edge,edge.b,offset,out var leave))hi=length+leave;
-            if(hi<=lo)return;
-            if(!dashed){batch.Strip(ink,origin+f*lo,origin+f*hi,width,.047f);return;}
-            float phase=Mathf.Abs(f.x)>Mathf.Abs(f.z)?start.x*Mathf.Sign(f.x):start.z*Mathf.Sign(f.z);
-            for(float k=lo-Mathf.Repeat(phase+lo,10);k<hi;k+=10)
-                if(k+4>lo+.04f)batch.Strip(ink,origin+f*Mathf.Max(lo,k),origin+f*Mathf.Min(hi,k+4),width,.048f);
-        }
-        Stripe(-edge.w*.5f+.2f,edge.one?"edb548":"dfded4",.145f,border:true);
-        Stripe(edge.w*.5f-.2f,"dfded4",.145f,border:true);
-        if(!edge.one){Stripe(.135f,"edb548",.116f);Stripe(-.135f,"edb548",.116f);}
-        for(int k=1;k<edge.count;k++){
-            if(!edge.one&&k*2==edge.count)continue;
-            Stripe(-edge.w*.5f+edge.pitch*k,"eeeee5",.158f,true);
-        }
+            void Stripe(float offset,string ink,float width,bool dashed=false,bool border=false){
+                Vector3 origin=start+r*offset;
+                float lo=from==0&&!float.IsNaN(edge.seamIn)?(edge.Shift+offset)*edge.seamIn:from;
+                float hi=to==length&&!float.IsNaN(edge.seamOut)?to+(edge.Shift+offset)*edge.seamOut:to;
+                if(border&&from>0&&from==edge.cutIn&&ThroughShoulder(edge,edge.a,offset,out var enter))lo=enter;
+                if(border&&to<length&&to==length-edge.cutOut&&ThroughShoulder(edge,edge.b,offset,out var leave))hi=length+leave;
+                if(hi<=lo)return;
+                if(!dashed){
+                    batch.RoadPaint(ink,origin+f*lo,origin+f*hi,width,.024f);
+                    return;
+                }
+                // At a bend the outside stripe is longer than the inside one.
+                // Interpolate the same centreline station across the two mitres.
+                float head=float.IsNaN(edge.seamIn)?0:(edge.Shift+offset)*edge.seamIn;
+                float tail=float.IsNaN(edge.seamOut)?0:(edge.Shift+offset)*edge.seamOut;
+                float rate=length/(length+tail-head);
+                float phase=Mathf.Repeat(edge.dashOrigin+(lo-head)*rate,10);
+                batch.RoadPaint(ink,origin+f*lo,origin+f*hi,width,.024f,phase,rate);
+            }
+            Stripe(-edge.w*.5f+(edge.one?.2f:WhiteInset),edge.one?"edb548":"dfded4",.145f,border:true);
+            Stripe(edge.w*.5f-WhiteInset,"dfded4",.145f,border:true);
+            if(!edge.one){Stripe(.135f,"edb548",.116f);Stripe(-.135f,"edb548",.116f);}
+            for(int k=1;k<edge.count;k++){
+                if(!edge.one&&k*2==edge.count)continue;
+                Stripe(-edge.w*.5f+edge.pitch*k,"eeeee5",.158f,true);
+            }
         }
     }
     Street NearestStreet(Vector3 p,Vector3 heading){

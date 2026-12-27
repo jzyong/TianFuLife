@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>角色造型对照 · 天府人间</title>
+<style>
+*{box-sizing:border-box}body{background:#101918;color:#f1f4eb;font:15px/1.66 system-ui,sans-serif;margin:auto;width:min(1160px,94%);padding:28px 0}header,nav,.switch{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{border-bottom:1px solid #45514d;justify-content:space-between;letter-spacing:.1em;padding-bottom:16px}header b,em{font:600 13px system-ui;color:#c0dac6}a{color:#e2c48c;text-decoration:none}a:hover{text-decoration:underline}h1{font-weight:560;font-size:clamp(27px,4vw,48px);letter-spacing:.02em;margin:18px 0}nav{justify-content:space-between}button{color:#eef2ed;background:none;border:1px solid #50615d;font:inherit;padding:5px 14px;cursor:pointer;border-radius:24px}button:hover{border-color:#c5d6ca}button[aria-pressed=true]{background:#e4c594;border-color:#e4c594;color:#17291e}figure{margin:0;min-width:0}section{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-top:22px}figcaption{color:#e4e6d7;margin-bottom:8px}.frame{position:relative;overflow:hidden;aspect-ratio:1.09;background:#1b2523;border-radius:5px}.frame img{position:absolute;max-width:none}.line{position:absolute;left:0;right:0;top:48%;border-top:1px dashed #efcf92;opacity:.8}.line:before,.line:after{content:'';position:absolute;top:-6px;height:12px;border-left:1px solid #ffca70;left:33%}.line:after{left:67%}p,footer{color:#b5c8c2}label{display:inline-block;padding-top:12px}input{accent-color:#e7c589}footer{border-top:1px solid #42534e;padding:14px 0;font-size:13px}#result{font-size:17px;color:#f5d6a0}small{display:block;color:#a8b7b3;margin-bottom:20px}@media(max-width:630px){body{font-size:13px}section{gap:6px}.frame{aspect-ratio:.83}button{padding:5px 10px}}
+#parts{display:flex;flex-wrap:wrap;margin:6px 0 14px;gap:12px 26px}#parts span{font:14px/1.75 system-ui,sans-serif;color:#bfd3ce;font-variant-numeric:tabular-nums}#parts b{font-weight:500;color:#ead6ad;margin-right:8px}#result{margin:12px 0 4px}.frame{aspect-ratio:1.18}
+</style>
+<header><b>LIFE IN TIANFU　/　0.8.0</b><a href="index.html">返回实机图集 ↗</a></header>
+<h1>角色造型对照</h1>
+<nav><div class="switch" id="role"><button>女主 · 江边近照</button><button>男孩 · 紫色立领</button></div>
+<div class="switch" id="angle"><button>参考表情</button><button>正面</button><button>45°</button><button>侧面</button><button>旧版正面</button><button>户外暖光</button><button>微笑</button><button>闭眼</button></div></nav>
+<section><figure><figcaption>主参考照片　·　仅本地读取</figcaption><div class="frame" id="reference"><img alt="需要本机的 Private 目录"><div class="line"></div></div></figure>
+<figure><figcaption><a id="open" target="_blank">查看游戏原始帧 ↗</a></figcaption><div class="frame" id="shot"><img alt="游戏内的角色实拍"><div class="line"></div></div></figure></section>
+<label><input type="checkbox" id="guides"> 显示眼角基准线</label>
+<p id="desc"></p><p id="result"></p><div id="parts"></div>
+<small>数据固定取游戏正面机位，切换表情和角度仅供观察。主参考照片参与了建模。按外眼角间距 100 归一化，经姿态补偿后比较平面位置。两版取景略有差异，照片分辨率、头部角度和表情都会影响结果。数值越小，平均偏差越低。该指标不能换算成相似度百分比。</small>
+<footer>本地私人测试，含儿童肖像，请勿分享　 ·　<a href="portraits.html" id="all">多角度测量</a>　 ·　<a href="验收记录.md">验收记录</a></footer>
+<script>
+const data=/*PRIMARY*/;
+const el=id=>document.getElementById(id);
+let who=location.hash==='#Xiao'?1:0,view=0;
+function show(id,row){
+ const frame=el(id),img=frame.querySelector('img');
+ const [src,w,x,y,span]=row,scale=frame.clientWidth*.34/span;
+ img.src=src;img.style.width=w*scale+'px';img.style.left=frame.clientWidth*.5-x*scale+'px';img.style.top=frame.clientHeight*.48-y*scale+'px';
+ frame.querySelector('.line').hidden=!el('guides').checked||view>1&&view<4||view===7;
+}
+function draw(){
+ const key=who?'Xiao':'Lin',d=data[key];
+ for(const [id,n] of [['role',who],['angle',view]])Array.from(el(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',n===i));
+ show('reference',d.source);show('shot',d.views[view]);el('open').href=d.views[view][0];el('all').href='portraits.html#'+key;
+ el('desc').textContent=who?'男孩沿用短发，借鉴国风角色的眼神和柔和面颊。手挡住了嘴和下巴，测量排除了这些点。车内双手保持乘车姿势。':'最新江边近照用于面部拟合和皮肤投射。重点对照眉眼、颧颊、鼻翼与轻抿的嘴角。游戏截图只作光影与材质风格参考。';
+ const labels={eyes:'眼睑',brow:'眉形',nose:'鼻部',lips:'唇部',outline:who?'上半脸轮廓':'轮廓'};
+ el('parts').innerHTML=Object.entries(d.currentParts).map(([k,v])=>'<span><b>'+labels[k]+'</b>'+d.oldParts[k].toFixed(2)+' → '+v.toFixed(2)+'</span>').join('');
+ el('result').textContent='主参考 · 正面 '+d.count+' 点平均偏差　0.7 版 '+d.old.toFixed(2)+'　→　0.8 版 '+d.current.toFixed(2);
+}
+for(const id of ['role','angle'])Array.from(el(id).children).forEach((b,i)=>b.onclick=()=>{if(id==='role'){who=i;location.hash=i?'Xiao':'Lin'}else view=i;draw()});
+el('guides').onchange=draw;window.onresize=draw;draw()
+</script></html>

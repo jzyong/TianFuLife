@@ -1,0 +1,4 @@
+interface:
+  display_name: "3A 角色 · 皮肤材质"
+  short_description: "分离肤色、光泽、毛孔和次表面散射，检查 Blender 与 HDRP 表现"
+  default_prompt: "请用 $aaa-skin-shader 诊断角色脸部的塑料感，分开检查皮肤贴图、材质与灯光。"

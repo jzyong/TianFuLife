@@ -1,0 +1,4 @@
+interface:
+  display_name: "3A 角色 · 人体解剖"
+  short_description: "校准人体比例和骨性标志，检查坐姿握持、步行关节与轮廓变化"
+  default_prompt: "请用 $aaa-human-anatomy 对照参考检查角色的肩胯比例与屈膝变形，按影响排序给出修正建议。"
