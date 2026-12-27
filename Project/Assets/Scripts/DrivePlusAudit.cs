@@ -1,0 +1,78 @@
+using System.Collections;
+using System.Linq;
+using UnityEngine;
+
+public partial class Chengdu {
+    IEnumerator DrivePlusRun(string dir){
+        System.IO.Directory.CreateDirectory(dir);
+        tripTesting=true;Time.timeScale=0;Quality(2);Random.InitState(17093);
+        int errors=0;
+        void Check(string label,bool value){
+            if(!value)errors++;
+            Debug.Log($"PLUS {label} {value}");
+        }
+        var test=new DriveState();
+        float sprint=0;
+        for(int i=0;i<6000;i++){
+            test.chassis.Manual(test,.02f,1,0,false,0,Chassis.TopSpeed);
+            if(test.speed<100/3.6f)sprint+=.02f;
+        }
+        Debug.Log($"PLUS SUV speed {test.speed*3.6f:F2} sprint {sprint:F2}");
+        Check("governor",Mathf.Abs(test.speed*3.6f-210)<1);
+        StartAt(0);ShowRoute();MarkPoint(Places[7],7);
+        yield return Capture(dir,"destination");
+        DriveToMark(false);
+        Check("manual",!s.pilot&&s.route.Count>1&&s.destination==7);
+        float remaining=Remaining();
+        ResumeGuidance();Check("resume",s.pilot&&s.destination==7);
+        TakeWheel();Check("takeover",!s.pilot&&s.destination==7&&Mathf.Abs(remaining-Remaining())<.01f);
+        MarkPoint(null);Check("clear-pin",s.destination==7&&s.route.Count>0);
+        var start=streets.First(e=>e.name=="天府大道南二段"&&e.a.z< -8700&&e.Dir.z<-.9f&&(e.b-e.a).magnitude>150);
+        s.basement=false;s.p=start.a+start.Dir*46+Right(start.Dir)*start.outer+Vector3.up*.04f;s.yaw=Yaw(start.Dir);
+        for(int i=0;i<100;i++){s.clock+=.02f;ManualGuide(.02f);}
+        Check("reroute",s.destination==7&&!s.pilot&&s.route.Count>0&&(s.guidance.anchor-Flat(s.p)).sqrMagnitude<1);
+        for(int i=0;i<35;i++)Stream(s.p,true);
+        Sync();RefreshRoad(true);
+        yield return Capture(dir,"avenue");
+        var before=s.p;
+        var hit=Q(s.yaw)*Vector3.forward;
+        Strike(s.damage,body,s.p,s.yaw,-hit,26,2.3f,.94f,true);
+        Check("heavy",s.damage.loss>=.95f&&s.damage.glassBroken&&s.damage.partLost&&s.damage.originals.Count>0);
+        for(int i=0;i<160;i++)TickWreck(.02f);
+        Check("partial",s.damage.loss>0&&s.damage.loss<.95f&&s.damage.glassBroken&&s.destination==7);
+        RepairHere();
+        Check("full",s.damage.loss==0&&s.damage.originals.Count==0&&s.p==before&&s.destination==7&&!s.pilot);
+        s.damage.StartRoll(22);
+        bool tilted=false;
+        for(int i=0;i<250;i++){TickWreck(.02f);tilted|=Mathf.Abs(s.damage.roll)>65;}
+        Check("roll",tilted&&!s.damage.rolling);
+        s.damage.overturned=true;RepairHere();
+        Check("recover",s.destination==7&&!s.damage.overturned&&!StreetHit(CarAt(s.p,s.yaw))&&s.route.Count>0);
+        foreach(var a in job.agents)a.t.position=a.cachedPosition=P(0,-90,0);
+        var east=job.agents[0];var north=job.agents[1];
+        void Place(Agent a,Vector3 f){
+            a.prev=XZ(-4200,-4500)-f*11;a.next=a.prev+f*32;
+            a.cachedForward=f;a.t.position=a.cachedPosition=a.prev;a.prioritySince=0;a.retreat=0;
+            a.hull=Sedan(a.prev,Yaw(f));a.actual=6;
+        }
+        Place(east,Vector3.right);Place(north,Vector3.forward);
+        JunctionGap(east,Vector3.right);JunctionGap(north,Vector3.forward);
+        Check("one-priority",float.IsInfinity(JunctionGap(east,Vector3.right))!=float.IsInfinity(JunctionGap(north,Vector3.forward)));
+        east.cachedPosition=north.cachedPosition=P(0,-90,0);
+        AuditPass();
+        bool low=false;
+        foreach(var edge in streets){
+            if(!edge.one||edge.count<2||edge.limit<50||(edge.b-edge.a).magnitude<190)continue;
+            var f=edge.Dir;var origin=edge.a+f*28+Right(f)*edge.outer;
+            s.speed=2;s.passNodes=0;s.p=origin+Vector3.up*.04f;s.yaw=Yaw(f);
+            s.route.Clear();for(int i=1;i<=14;i++)s.route.Add(origin+f*(i*10));
+            east.cachedPosition=origin+f*19;east.cachedForward=f;east.actual=2;east.yielding=false;
+            east.hull=Sedan(east.cachedPosition,s.yaw);
+            if(PlanPass(origin,edge)){low=true;break;}
+        }
+        Check("slow-follow",low);
+        Check("atlas",roadLetters.Length>300&&avenueBeds.Count>0);
+        Debug.Log($"PLUS COMPLETE failures={errors}");
+        Application.Quit(errors==0?0:1);
+    }
+}
