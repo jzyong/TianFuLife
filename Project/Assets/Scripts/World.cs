@@ -58,7 +58,7 @@ public partial class Chengdu {
             // Only paint lanes that fit the physical carriageway we built.
             s.count=s.SixLane?3:s.one?Mathf.Clamp(lanes>0?lanes:Mathf.RoundToInt(s.w/3.56f),1,Mathf.FloorToInt(s.w/2.88f)):
                 2*Mathf.Clamp(lanes>0?lanes/2:Mathf.RoundToInt(s.w/7.4f),1,Mathf.FloorToInt(s.w/5.8f));
-            RegisterArm(s.a,s);RegisterArm(s.b,s);
+            IndexStreet(s);RegisterArm(s.a,s);RegisterArm(s.b,s);
             var offset=Right(s.Dir)*s.outer;
             Link(s.a,s.b);trafficLane[(s.a,s.b)]=lane[(s.a,s.b)]=offset;
             if(!s.one){
@@ -71,6 +71,7 @@ public partial class Chengdu {
             edge.seamIn=Seam(edge,edge.a);edge.seamOut=Seam(edge,edge.b);
             edge.cutIn=ClearEnd(edge,edge.a);edge.cutOut=ClearEnd(edge,edge.b);
         }
+        ReadSignals();
         school=Rows("Campus").ToArray();
         schoolLot=SchoolFence();
         LinkPaint();CenturyMarkings();MapMouths();MapVerges();ReadWanan();PrepareAvenue();
@@ -195,9 +196,15 @@ public partial class Chengdu {
         foreach(var id in retired){DropTile(id);if(Time.realtimeSinceStartupAsDouble>=until)break;}
     }
     void DropTile(Vector2Int id){
-        var tile=tiles[id];tile.obj.GetComponentsInChildren(false,evictedMeshes);
+        var tile=tiles[id];
+        UnloadLenses(id);
+        ReleaseCell(tile.obj);
+        tile.obj=null;tile.trees=null;resident.Remove(id);
+    }
+    void ReleaseCell(GameObject root){
+        root.GetComponentsInChildren(true,evictedMeshes);
         foreach(var filter in evictedMeshes)Destroy(filter.sharedMesh);
-        evictedMeshes.Clear();Destroy(tile.obj);tile.obj=null;tile.trees=null;resident.Remove(id);
+        evictedMeshes.Clear();Destroy(root);
     }
     void Stream(Vector3 pos,bool immediate=false){
         if(!immediate&&filledCell==Index(pos))return;
@@ -225,7 +232,7 @@ public partial class Chengdu {
             if(!tiles.TryGetValue(id,out var tile)||tile.obj)continue;
             if(n++>=1&&(!immediate||radius>1))return;
             pendingId=id;pendingTile=BuildTile(id,tile).GetEnumerator();
-            PumpTile(immediate||radius<=1?double.PositiveInfinity:deadline);
+            PumpTile(immediate||radius==0?double.PositiveInfinity:deadline);
             if(!immediate)return;
         }
         retired.Clear();
@@ -244,8 +251,10 @@ public partial class Chengdu {
     }
     IEnumerable<int> BuildTile(Vector2Int id,Tile tile,bool layout=false){
         var b=tileBuilder;b.Rewind();
+        if(id==Index(RingCentre))foreach(int step in RingStructure(layout?null:b))yield return step;
         if(!layout&&id==Index(XZ(-1592,7384))){
-            Wuchazi(b,upperBridge,false);Wuchazi(b,lowerBridge,true);
+            foreach(int step in Wuchazi(b,upperBridge,false))yield return step;
+            foreach(int step in Wuchazi(b,lowerBridge,true))yield return step;
         }
         if(!layout&&id==Index(parkLink[3][0]))CenturyConnection(b);
         if(id==Index(reedOrigin))StrandWalk(layout?null:b);
@@ -279,7 +288,7 @@ public partial class Chengdu {
                 for(float j=10;j<length-3;j+=ginkgoRow?8:16){
                     if(LexueMouth(s)&&Mathf.Abs(length-j-11)<4.3f)continue;
                     Vector3 p=a+f*j+d*side*(s.w*.5f+2.3f);
-                    if(JiaoziStreet(s)&&InFinanceCrossing(p))continue;
+                    if(WestCrossing(p)||RingClearance(p)||JiaoziStreet(s)&&InFinanceCrossing(p))continue;
                     if((p-Interchange).sqrMagnitude<31*31||(p-Junction).sqrMagnitude<23*23||(p-GateNode).sqrMagnitude<8*8)continue;
                     if(roadSurface.Hits(new Hull(p,0,.35f,.35f)))continue;
                     if(WaterAt(p)){if(layout&&j%48==10&&!StationCourt(p))waterLampSkips++;continue;}
@@ -344,7 +353,7 @@ public partial class Chengdu {
                 continue;
             }
             if(r[0]=="Grove"){
-                var root=Point(r[1]);Tree(layout?null:b,root,1.13f+.3f*Mathf.Sin(root.x));continue;
+                var trunk=Point(r[1]);Tree(layout?null:b,trunk,1.13f+.3f*Mathf.Sin(trunk.x));continue;
             }
             if(r[0]=="Trail"){
                 if(layout)continue;
@@ -402,6 +411,14 @@ public partial class Chengdu {
                 foreach(var section in FinanceTower(layout?null:b,a,r[1].Contains("北塔")))yield return section;
                 continue;
             }
+            if(r[0]=="B"&&r[1]=="东方希望中心"&&a.Length==9){
+                foreach(var part in CrystalTower(layout?null:b,a))yield return part;
+                continue;
+            }
+            if(r[0]=="B"&&r[1]=="成都悠方购物中心"&&a.Length==14){
+                foreach(var part in FoldedMall(layout?null:b,a))yield return part;
+                continue;
+            }
             if(r.Length==6){MappedShell(layout?null:b,a,r);continue;}
             var f=Vector3.forward;float best=0;
             for(int i=1;i<a.Length;i++){var l=a[i]-a[i-1];if(l.sqrMagnitude>best){best=l.sqrMagnitude;f=l.normalized;}}
@@ -412,20 +429,36 @@ public partial class Chengdu {
             Tower(layout?null:b,center,bounds.size.x*.9f,bounds.size.z*.91f,h,Yaw(f),center.sqrMagnitude<295*295&&bounds.size.x>8&&bounds.size.z>8,riverHomes.Contains(a[0]));
         }
         if(layout)yield break;
+        SignalGeometry(id,b);
         yield return 0;
+        // Keep the active tree list, renderers and tile lifetime in sync.
+        // Teleporting or changing mode can Dispose the iterator at any yield.
+        var key=id.ToString();
+        var root=Root(key,city).gameObject;
+        root.SetActive(false);
+        try{
+            foreach(int part in b.Upload(this,key,root))yield return part;
+            LoadLenses(id,root.transform);
+            tile.obj=root;
+        }finally{
+            if(root&&tile.obj!=root)ReleaseCell(root);
+        }
         tile.trees=new List<Matrix4x4>(b.trees);
         if(tile.trees.Count>0){
             var first=tile.trees[0];
             tile.canopy=new Bounds(P(first.m03,first.m13+4,first.m23),Vector3.zero);
             foreach(var t in tile.trees)tile.canopy.Encapsulate(P(t.m03,t.m13+4,t.m23));
         }
-        tile.obj=b.Bake(this,id.ToString(),city);
+        root.SetActive(true);
     }
     void Tower(Batch b,Vector3 p,float w,float d,float h,float angle,bool near,bool home){
         var shell=new Hull(p,angle,w*.5f+(near?1.04f:.17f),d*.5f+(near?1.04f:.17f));
         if(roadSurface.Hits(shell))return;
         if(b==null||b!=tileBuilder)solids.Add(shell);
         if(b==null){RecordBlock(p,w,d,h,angle);return;}
+        if(!home&&p.x> -4170&&p.x< -3280&&p.z>9800&&p.z<10200&&h>34){
+            BusinessBlock(b,p,w,d,h,angle);return;
+        }
         void Box(string c,float x,float y,float z,float sx,float sy,float sz)=>b.Box(c,p+Q(angle)*P(x,y,z),P(sx,sy,sz),angle);
         bool glassTower=!home&&p.z>4900&&h>34;
         int type=Mathf.Abs(Mathf.RoundToInt(p.x+p.z))%4;

@@ -5,7 +5,7 @@ public partial class Chengdu {
     readonly Grid lowFurniture=new Grid();
     readonly Hull[] restStops=new Hull[4];
     readonly Hull[] gardenSeats=new Hull[4];
-    readonly Hull[] financeSeats=new Hull[3];
+    readonly Hull[] financeSeats=new Hull[4];
     int financeSeatStart=>restStops.Length+gardenSeats.Length;
     int strandSeatStart=>financeSeatStart+financeSeats.Length;
     int waterfrontStart=>strandSeatStart+riverSeats.Length;
@@ -14,7 +14,7 @@ public partial class Chengdu {
     int NearbyBench(){
         if(footBelow||park)return -1;
         bool garden=(foot-playOrigin).sqrMagnitude<34*34;
-        bool plaza=ReadingDeck(foot)||Flat(foot-financeSeats[0].p).sqrMagnitude<12*12&&foot.z>9800;
+        bool plaza=AtMallBench(foot)||ReadingDeck(foot)||Flat(foot-financeSeats[0].p).sqrMagnitude<12*12&&foot.z>9800;
         bool strand=Flat(foot-reedOrigin).sqrMagnitude<12*12&&foot.y<.18f;
         bool quay=foot.z>7440&&foot.z<7820&&foot.x< -1490&&foot.x> -1810&&foot.y<.18f;
         if(rooftop==null&&!quay&&!strand&&!garden&&!plaza&&(foot-Interchange).sqrMagnitude>49*49)return -1;

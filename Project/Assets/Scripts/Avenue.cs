@@ -155,6 +155,12 @@ public partial class Chengdu {
             if(cross==null&&!Avenue(edge)&&len<155)continue;
             float approach=Mathf.Min(len*.47f,(side==1?edge.cutOut:edge.cutIn)+28);
             var pole=end-f*approach+r*(edge.w*.5f+edge.Shift*side+1.1f);
+            // The 6.56 m advance-sign mast would otherwise emerge through the ring deck.
+            if(RingClearance(pole)){
+                if(approach+24>len-8)continue;
+                pole-=f*24;
+                if(RingClearance(pole))continue;
+            }
             if(WaterPole(pole)||roadSurface.Hits(new Hull(pole,0,.38f,.38f))||solids.Hits(Foot(pole))||StationCourt(pole))continue;
             var trim=b.Trim(pole);float yaw=Yaw(f);var up=Vector3.up;
             // Keep advance signs visible below the ginkgo canopy.

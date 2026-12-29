@@ -120,18 +120,29 @@ public partial class Chengdu {
             }
             // Three pedestrian approaches to the T-junction. Stop bars only
             // on incoming carriageways. Clear the full painted area first.
-            void Zebra(Vector3 centre,Vector3 toward,float width,float stop){
+            void Zebra(Vector3 centre,Vector3 toward,float width,float stop,bool divided){
                 var right=Right(toward);
                 int stripes=Mathf.FloorToInt(width/.92f);
                 for(int i=0;i<stripes;i++){
                     var p=centre+right*((i-.5f*(stripes-1))*.92f);
                     b.RoadPaint("eeeee5",p-toward*1.92f,p+toward*1.92f,.46f,.052f);
                 }
+                if(divided){
+                    // Opposite one-way carriageways, with the second stop line facing south.
+                    for(int dir=-1;dir<=1;dir+=2){
+                        var line=centre-toward*(3.08f*dir)+right*(5.73f*dir);
+                        b.RoadPaint("eeeee5",line-right*stop*.5f,line+right*stop*.5f,.38f,.052f);
+                    }
+                    return;
+                }
                 var at=centre-toward*3.08f+right*(width*.25f);
                 b.RoadPaint("eeeee5",at-right*stop*.5f,at+right*stop*.5f,.38f,.052f);
             }
             foreach(var crossing in financeZebras)
-                Zebra(crossing.centre,crossing.axis,crossing.span,crossing.stop);
+                Zebra(crossing.centre,crossing.axis,crossing.span,crossing.stop,crossing.centre.x< -3400);
+            Cap(-3491.75f,-3474.25f,10000,10006.46f,.035f,"414650");
+            Cap(-3495.2f,-3491.75f,10000,10006.46f,.036f,"a2a4a3slate");
+            Cap(-3474.25f,-3470.6f,10000,10006.46f,.036f,"a2a4a3slate");
         }
         FinancePlaza(b);
         for(int k=-1;k<=1;k+=2)for(int j=0;j<8;j++){

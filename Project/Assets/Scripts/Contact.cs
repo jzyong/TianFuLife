@@ -149,7 +149,7 @@ public partial class Chengdu {
         var change=n*impulse-tangent*friction;
         velocity+=change;
         float scrape=Mathf.Abs(Vector3.Dot(relative,tangent));
-        if(scrape>1.5f)scrapeUntil=s.clock+.11f;
+        Scrape(scrape,impulse);
         if(closing>1.2f&&s.clock>=s.damage.hitAgain)CrashSound(closing<8?0:1,Mathf.Clamp01(.14f+closing*.044f),s.p);
         if(s.car==0)Strike(s.damage,body,s.p,s.yaw,n,impulse,2.3f,.94f,true);
         if(moving){

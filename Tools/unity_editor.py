@@ -3,6 +3,7 @@
 import json
 import re
 import subprocess
+import tempfile
 import time
 from pathlib import Path
 
@@ -238,9 +239,11 @@ class Editor:
         self.idle()
         started = False
         try:
-            self.cmd("editor.playmode", "start")
-            started = True
-            first = self.wait("playing")
+            # The game's Awake checks this transient flag before opening a local save.
+            with tempfile.NamedTemporaryFile(dir=PROJECT / "Temp", prefix="TianfuAutomation-"):
+                self.cmd("editor.playmode", "start")
+                started = True
+                first = self.wait("playing")
             opening = self.capture("opening")
             time.sleep(3.3)
             driving = self.capture("game")

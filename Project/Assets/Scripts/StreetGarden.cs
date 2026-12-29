@@ -20,6 +20,7 @@ public partial class Chengdu {
     readonly List<Hull> plantedBeds=new();
     readonly Grove[] bedding=new Grove[2];
     float WalkingHeight(Vector3 point,bool down){
+        if(InsideMetro&&down)return MetroFloor;
         if(rooftop!=null)return rooftop.roof;
         if(down||park)return FloorY(point,down);
         var landing=Landing(point);

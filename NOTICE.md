@@ -56,7 +56,7 @@ MapData/Furong.txt 来自下列同一四川摘录，含 1 个岛岸轮廓、2 �
 
 衍生数据库 Roads.txt、Districts.txt、Footprints.txt、Rails.txt、Urban.txt、Lakeside.txt、Campus.txt、BookWalk.txt 与 Parking.txt 随版本提供，沿用 ODbL 1.0。源工程在 Project/Assets/Resources 下提供文本，分发包在 MapData 下提供相同文本。道路按公开折线切分，保留部分道路类型、方向、名称和来源编号。785 处建筑沿公开多边形建墙，其他建筑以最长边估算体块或根据用地推测，部分水体按原始面三角化显示。轨道选用公开线段并将站点投影到线路上。停车点包含设施节点、入口和部分停车区域边界的代表点。道路宽度、楼层缺失值、轨道高程、停车位与最终接驳均为游戏估计。
 
-街景增量数据 Hexu.txt、Jinjiang.txt 和 GlobalCentre.txt 随对应版本附在 MapData，沿用 ODbL 1.0。环球中心主体与前场依据 [OSM 关系 9109042](https://www.openstreetmap.org/relation/9109042) 及附近的停车区、绿地和步道。立面、屋面和园林为近似重建，资料说明见 GARDEN.md。
+街景增量数据 Hexu.txt、Jinjiang.txt 和 GlobalCentre.txt 随对应版本附在 MapData，沿用 ODbL 1.0。环球中心主体与前场依据 [OSM 关系 9109042](https://www.openstreetmap.org/relation/9109042) 及附近的停车区、绿地和步道。立面、屋面和园林为近似重建，资料说明见 GARDEN.md。东立面参考[同济大学刊载的工程介绍](https://ricem.tongji.edu.cn/65/13/c25184a222483/page.htm)、[正面](https://commons.wikimedia.org/wiki/File:New_Century_Global_Center.jpg)与[斜向](https://commons.wikimedia.org/wiki/File:Global_center_-_panoramio.jpg)实景照片。照片仅用作建模参考，未随游戏分发。广场动态海景为原创。
 
 本草荟门廊的格栅、读卡设备、铺装和万安候车亭均为模拟布景，未实测。本草荟地块来自 OSM way 1010394964，相邻地块参考蔚然集、春风里及其 B 区、翠薇谷。门牌采用[公开楼盘页](https://mfang.58.com/cd/xinfang/xq102024259/huxingtu/)与[小区资料](https://m.haofangdp.com/SecondhouseCommunityDetail?hid=71313127)所列的万东北一路 66 号作为设计参考。入口字墙、候车亭、信号灯、小区楼栋、外观、车库 B1、A13 车位、出入口、坡度、绿化、工地及任务地点均为推测或创作。项目不提供现实导航或建筑测量依据。
 
@@ -75,7 +75,9 @@ Urban.txt 的 I 行为按用地范围、道路和已知建筑排除区生成的 
 ### 0.7.0 的资料边界
 
 - [本草荟房源说明](https://cd.zu.anjuke.com/fangyuan/4864436589538306)列出 F1 至 F5 和 G1 至 G2 共 7 栋，并出现 32 层房源。[三利麓山城项目资料](https://m.fang.com/xf/cd/3211089316/housedetail.html)为高层层数提供项目级参考。两者均不能确认各栋实际高度。游戏在[公开地块](https://www.openstreetmap.org/way/1010394964)内推测排列、朝向、31 至 32 层的分配、门厅、外墙与步道。
-- [万安站出入口资料](https://metroman.cc/cities/chengdu/stations/wan-an/guide)提供 6 号线站名、A、B1、B2、C1、C2、D 口及锦翰路、定安路信息。[成都轨道交通 6 号线三期工程资料](https://www.chengdurail.com/__local/A/B3/F3/FA3C48AB196B725331D2F193FA8_528D8670_397BB26.pdf?e=.pdf#page=24)提供规划路口及车站总平图。以 OSM 节点 6203289669、[万安站节点](https://www.openstreetmap.org/node/8242765682) 和周边路网定街区，入口位置、顶棚、灯带、标识、台阶均为示意，无地下通道。街角候车亭与地铁入口分开建模。
+- [万安站出入口资料](https://metroman.cc/cities/chengdu/stations/wan-an/guide)提供 6 号线站名、A、B1、B2、C1、C2、D 口及锦翰路、定安路信息。[成都轨道交通 6 号线三期工程资料](https://www.chengdurail.com/__local/A/B3/F3/FA3C48AB196B725331D2F193FA8_528D8670_397BB26.pdf?e=.pdf#page=24)提供规划路口及车站总平图。以 OSM 节点 6203289669、[万安站节点](https://www.openstreetmap.org/node/8242765682) 和周边路网定街区，入口位置、顶棚、灯带、标识、台阶均为示意。街角候车亭与地铁入口分开建模。
+- 万安站 B1 参照上述建设资料与[车站公开条目](https://bkso.baidu.com/item/%E4%B8%87%E5%AE%89%E7%AB%99/53951297?fromModule=lemma_inlink)的车站长 233 米、标准段宽 21.10 米及西侧中部付费、两端与东侧非付费的分区。将车站外包尺寸用于游戏站厅，早期规划总图与现状出口数量有差别，六个口按出入口指南设置。站厅标高、楼梯衔接、柱网、设备、饰面和照明为游戏推定。山水墙为程序绘制，标识用工程内 Noto Sans SC 生成。
+- [万安站服务设施](https://metroman.cc/cities/chengdu/stations/wan-an/guide)与[站内设施表](https://bkso.baidu.com/item/%E4%B8%87%E5%AE%89%E7%AB%99/53951297?fromModule=lemma_inlink)用于确认 A、C 口附近各有一部站外无障碍电梯。游戏将南端电梯放在 C1 侧，候梯区、盲道走向、轿厢、灯光和运行参数均为推定。未测量井道轴线，封闭运行段用独立空间连接两层。
 - Footprints.txt 是 Districts.txt 的行索引、外环方向和屋面三角形顶点索引，由 Tools/footprints.py 生成。选择近场或有名称且不与道路缓冲带冲突的有效建筑轮廓。建筑材质、分窗和未标注层数为推测。没有拷贝房源图片或地图瓦片。
 
 ## 天空和材质
@@ -99,6 +101,8 @@ Urban.txt 的 I 行为按用地范围、道路和已知建筑排除区生成的 
 
 ### 双人出游版增量
 
+MapData/TrafficSignals.txt 使用上述四川 OpenStreetMap 摘录（© OpenStreetMap contributors，ODbL 1.0）。Tools/traffic_signals.py 保留信号节点编号和进路坐标。路口分组、灯杆位置、停止线与配时为游戏模拟。
+
 MapData/RoadRules.txt 与 Roads.txt 对应，采用上述 OpenStreetMap 数据与 ODbL 1.0 许可，含道路编号、限速值、来源标志和车道数。标志为 0 的限速由游戏按道路类别赋值。植被和树池参考资料见包内 ARBOR.md，未嵌入网页照片。
 
 
@@ -119,3 +123,7 @@ MapData/RoadRules.txt 与 Roads.txt 对应，采用上述 OpenStreetMap 数据�
 ## 交子大道与银杏书亭
 
 道路沿用 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 数据，许可见 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。街道空间参考[川观新闻](https://cbgc.scol.com.cn/news/1890917?activeId=scol)，银杏树阵参考[成都极美小分队的交子大道图集](https://static.cdsb.com/micropub/Articles/202511/c2eed19d0004c8cb987f93b07d0f87bf.html)，书亭灵感来自[微成都的朵云书院报道](https://m.thepaper.cn/newsDetail_forward_14719189)。游戏使用程序生成的模型和叶片，未将报道照片用作贴图。
+
+## 本草荟、万安与锦江沿岸的环境细节
+
+本草荟的建筑组团和阳台参考[小区公开资料](https://chengdu.anjuke.com/prop/view/S4844668024038414)与[宏福樘设计案例](https://cdhftzs.com/case_detail/612.html)。街道和绿植参考[夔州大道公交接驳报道](https://m.thepaper.cn/newsDetail_forward_27103255)与[天府新区公园景观介绍](https://www.sohu.com/a/361754313_100046244)。五岔子大桥和绿道参考[桥梁空间报道](https://m.thepaper.cn/newsDetail_forward_5437453)与[江滩公园介绍](https://www.nbd.com.cn/articles/2020-04-30/1430210.html)。模型为程序化绘制，门楼、站台、植物和材料等细部存在推测。无转载网页图像。

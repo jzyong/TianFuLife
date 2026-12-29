@@ -32,6 +32,7 @@ PARKING_MARKERS = [
     r"AUDIT COMPLETE$",
 ]
 MARKERS = {
+    "cruisecheck": [r"CRUISE COMPLETE resume=False errors=0$"],
     "orchard": [
         r"SHOP route True .*parked True ",
         "SHOP cancel True",
@@ -71,15 +72,20 @@ MARKERS = {
     "garden": ["AUDIT centreSun "],
     "crown": ["CROWN COMPLETE"],
     "ginkgo": ["GINKGO COMPLETE"],
+    "concourse": ["CONCOURSE COMPLETE errors=0"],
+    "halo": ["HALO COMPLETE errors=0"],
     "academy": ["SCHOOL COMPLETE"],
     "district": ["DISTRICT COMPLETE"],
     "parkbench": ["PARK COMPLETE"],
 }
 SHOTS = {
+    "cruisecheck": ("straight", "red", "green"),
     "orchard": ("shelf0", "shelf1", "shelf2", "shelf3", "six", "select", "pay",
                 "parcel", "carry", "bag", "bag1", "bag6", "loaded"),
     "market": ("fresh", "freshNight", "shops", "fruit", "salonVisit", "salonLow"),
     "driveplus": ("destination", "avenue"),
+    "concourse": ("entry","atrium","hall","mezzanine","transfer","liftCourt","liftCab","liftMap","liftStreet","liftExit","liftDown"),
+    "halo": ("axis", "aerial", "deck", "evening", "map", "home", "approach", "steps", "onring", "zebra", "hope", "shops", "folds", "west", "squaremap", "terrace", "pavilion", "eveningbar", "quarter", "coffeemap", "window", "pour", "twocups", "spiral", "coilnight", "spiralwalk", "silk", "silkvisit", "silkflow", "silklow", "coilmap"),
     "roam": ("mark", "route", "foot", "return"),
     "tide": (
         "axis",
@@ -161,6 +167,19 @@ def check(work, player, root, name, size=(1920, 1080)):
             player_log=log,
         )
     validate(name, log.read_text(errors="replace"))
+    if name == "cruisecheck":
+        # A new process must pick up the first player's isolated red-light save.
+        reload_log = path / "reload.log"
+        run_process(
+            [str(player), "-screen-fullscreen", "0", "-screen-width", width,
+             "-screen-height", height, "-logFile", str(reload_log),
+             "-cruisecheck", str(path), "-reloadjourney"],
+            work, path / "reload-console.log", 300, player_log=reload_log,
+        )
+        replay = reload_log.read_text(errors="replace")
+        if "CRUISE COMPLETE resume=True errors=0" not in replay or "Exception:" in replay:
+            raise ValueError("Local journey reload failed")
+
     if name in ("local", "parkbench"):
         validator = "localplay_check.py" if name == "local" else "park60_check.py"
         run_process([sys.executable, "Tools/" + validator, str(log)], work, path / "validation.log", 120)

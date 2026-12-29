@@ -24,6 +24,7 @@ public partial class Chengdu {
         wanDoors=Rows("Wanan").Select(row=>new Portal(row)).ToArray();
         foreach(var a in wanDoors){
             stationCourts.Add(new Hull(a.At(0,0,-2),a.yaw,8.6f,13));
+            if(HasStationLift(a))stationCourts.Add(new Hull(a.At(9.25f,0,-7.8f),a.yaw,4.52f,6.66f));
             // Intersect the approach with the tactile strip on the outside of the near carriageway.
             var landing=a.At(0,0,a.approach);
             var toward=a.q*Vector3.right*a.street;
@@ -48,6 +49,7 @@ public partial class Chengdu {
             var t=site.Local(p);
             if(Mathf.Abs(t.z-site.approach)<2.11f&&t.x*site.street>=0&&t.x*site.street<site.path||
                 site.code=="D"&&Mathf.Abs(t.x-6.96f)<1.6f&&t.z> -19.46f&&t.z< -10)return PlazaY;
+            if(HasStationLift(site)&&t.x>5.5f&&t.x<13&&t.z> -13.8f&&t.z< -1.8f)return PlazaY;
             if(Mathf.Abs(t.x)>5.5f||t.z< -13.8f||t.z>9.6f)continue;
             int step=Mathf.Abs(t.x)<3.08f&&t.z<0?
                 Mathf.Clamp(1+Mathf.FloorToInt((t.z-Threshold)/StepPitch),0,3):0;
@@ -79,7 +81,8 @@ public partial class Chengdu {
         float heading=Mathf.DeltaAngle(lookYaw,Yaw(best.At(0,0,-9.6f)-foot));
         string relative=Mathf.Abs(heading)>130?"后方":heading>30?"右侧":heading< -30?"左侧":"前方";
         RectFill(24,106,310,38,Ink);
-        string tail=range<16?"地面入口":relative+"   "+Mathf.Sqrt(range).ToString("0")+" m";
+        string tail=AtStationLift()>=0?"E 乘电梯进站":StreetLanding()>=0?"E 双人进站":
+            HasStationLift(best)&&range<43?"台阶右侧有电梯":range<16?"走上台阶进站":relative+"   "+Mathf.Sqrt(range).ToString("0")+" m";
         TextAt(41,110,"6号线   万安站 "+best.code+"   "+tail,16,Gold);
     }
     void WananPublicRealm(){
@@ -114,6 +117,7 @@ public partial class Chengdu {
             if(a.code.Length>1){
                 for(int i=-1;i<=1;i++){
                     // Staggered planting away from the approach and the traffic sightlines.
+                    if(HasStationLift(a)&&i==-1)continue;
                     var pt=a.At(-dir*(10+i%2*1.4f),0,1+i*7.88f);
                     Tree(b,pt,.89f+.06f*i);
                 }
@@ -183,14 +187,14 @@ public partial class Chengdu {
                 Box("e2f8ff!",side*1.97f,3.29f,-.3f,.082f,.039f,15.64f);
                 Box("4c5c64metal",side*2.57f,1.093f,-4.59f,.09f,1.04f,.14f);
             }
-            // End of the playable landing. A physical waist-high barrier guards the flight.
-            for(int j=-1;j<=1;j++){
-                Box("959ea5metal",j*1.32f,1.067f,-4.58f,.059f,1.02f,.063f);
-                if(j==0)continue;
-                Box("527684",j*1.282f,1.063f,-4.58f,2.49f,.86f,.043f);
-                Box("e3ae47",j*1.282f,1.28f,-4.58f,2.49f,.095f,.052f);
-            }
-            Box("ced3d7metal",0,1.575f,-4.58f,5.25f,.075f,.079f);
+            // The landing is the level transfer. Keep its collision stop behind
+            // the interaction strip, and show the two descending flights.
+            Box("e3ae47",0,floor+.006f,-4.85f,5.17f,.012f,.29f);
+            Box("123444",0,2.84f,-4.8f,3.19f,.65f,.12f);
+            for(int side=-1;side<=1;side+=2)Box("959ea5metal",side*1.36f,3.2f,-4.8f,.044f,.32f,.044f);
+            for(int j=0;j<5;j++)Box("4c5c64metal",0,1.21f+j*.33f,7.74f,5.78f,.309f,.063f);
+            Box("e2f8ff!",0,2.91f,7.68f,4.81f,.056f,.07f);
+            Inscription(b,"进站",a.At(0,2.84f,-4.87f),.38f,a.q*Vector3.right,frost);
             Box("cad1cd",0,3.49f,0,6.4f,.355f,16.16f);
             Box("364452",0,3.82f,0,6.9f,.343f,16.92f);
             Box("aeb6b5metal",0,4.018f,0,7.06f,.116f,17.04f);
@@ -210,7 +214,7 @@ public partial class Chengdu {
             RegisterLamp(a.At(0,2.94f,-11.63f),4);
             StationFurniture(a,b,trim);
             RegisterLamp(a.At(0,2.51f,2.9f),1);
-            // Two louvred service enclosures, and the public lift lobby on A.
+            // Two louvred service enclosures.
             if(a.code=="D"||a.code=="B2"){
                 Wall(0,14.47f,5.55f,7.1f);
                 Box("48535c",0,1.54f,14.47f,5.55f,3.08f,7.1f);
@@ -219,15 +223,7 @@ public partial class Chengdu {
                     Detail("819198",0,.91f+.14f*j,14.47f,5.71f,.041f,7.23f);
                 }
             }
-            if(a.code=="A"){
-                Wall(0,13.8f,4.24f,5.6f);
-                Box("527684",0,2.12f,13.8f,4.18f,4.23f,5.54f);
-                Box("343e43",0,4.25f,13.8f,4.43f,.34f,5.79f);
-                for(int j=-1;j<=1;j+=2){
-                    Box("9ba3a3metal",j*.57f,1.22f,11,.558f*2,2.44f,.14f);
-                    for(int i=0;i<=4;i++)Box("48535c",j*2.11f,2.11f,11+i*1.4f,.084f,4.22f,.112f);
-                }
-            }
+            if(HasStationLift(a))LiftCourt(a,b,trim);
             courtyard.AddRange(b.trees);
             b.Bake(this,"万安 "+a.code,city);
         }

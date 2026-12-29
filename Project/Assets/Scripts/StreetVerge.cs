@@ -5,6 +5,7 @@ public partial class Chengdu {
     // Use the actual adjacent edge at a bend, not an inset at every OSM node.
     // All distances are in metres from one carriageway's shifted centre.
     static bool JiaoziStreet(Street r)=>r.name is "交子大道" or "交子北一路" or "交子南一路";
+    static bool WestCrossing(Vector3 p)=>p.x> -3496&&p.x< -3470&&p.z>9999&&p.z<10007;
     static bool InFinanceCrossing(Vector3 p)=>p.x> -3326&&p.x< -3292&&p.z>9998&&p.z<10044;
     static bool Landscaped(Street r)=>r.century||JiaoziStreet(r)||r.name=="志学巷"||r.name=="乐学巷"||r.name=="万东北一路"||r.name=="夔州大道"&&r.one&&((r.a-Interchange).sqrMagnitude<620||(r.b-Interchange).sqrMagnitude<620)||r.SixLane&&
         (r.name=="定安路"||r.name=="锦翰路"&&Mathf.Abs((r.a.z+r.b.z)*.5f)<900);
@@ -118,13 +119,21 @@ public partial class Chengdu {
                             trim.Box("e6c788",V(i,w,.145f)+f*(step*(k+.5f)/13),P(.055f,.009f,.055f),yaw);
                         }
                     }
+                    // Shallow precast gutter panels. Follow the mitred kerb and
+                    // stop before dropped crossings rather than cutting across them.
+                    if(prev&&next&&dip+dipNext==0&&(WanBend(road)||JiaoziStreet(road)||road.century)){
+                        Band(trim,"5d6262",-.233f,.022f,0,.022f);
+                        Band(trim,"374047",-.254f,.023f,-.233f,.023f);
+                        trim.Strip("374047",At(i,-.253f),At(i,0),.024f,.026f);
+                        if(i%8==4)Band(trim,"374047",0,.035f,0,.088f);
+                    }
                     if(i%8==4&&dip+dipNext==0){
                         var grate=p-n*.108f;
                         trim.Box("374047",grate+Vector3.up*.029f,P(.188f,.012f,.66f),yaw);
                         for(int k=-3;k<=3;k++)trim.Box("858580",grate+f*k*.084f+Vector3.up*.036f,P(.153f,.008f,.032f),yaw);
                     }
                     // Recessed, low planting only. Keep corners, crossing sightlines and B2 free.
-                    if(prev&&next&&!ReadingDeck(p+n*3.86f)&&(!road.century||!parkTrails.Hits(new Hull(p+n*3.86f,yaw,.7f,step*.55f)))&&(!academy||sign>0&&Mathf.Abs(Vector3.Dot(p-schoolStop,f))>9)&&
+                    if(prev&&next&&!SoutheastWalk(p+n*3.86f)&&!ReadingDeck(p+n*3.86f)&&(!road.century||!parkTrails.Hits(new Hull(p+n*3.86f,yaw,.7f,step*.55f)))&&(!academy||sign>0&&Mathf.Abs(Vector3.Dot(p-schoolStop,f))>9)&&
                        (p-Interchange).sqrMagnitude>33*33&&(p-Junction).sqrMagnitude>27*27&&
                        !RetailEdge(p+n*3.86f)&&!StationCourt(p+n*3.86f)&&(p-GateNode).sqrMagnitude>19*19&&
                        (p-XZ(-120.4f,70.26f)).sqrMagnitude>11*11&&
@@ -138,6 +147,29 @@ public partial class Chengdu {
         }
     }
 
+    // Short clustered inflorescences. Geometry lives on the existing near-detail layer.
+    static void FlowerDrift(Batch trim,Vector3 p,Vector3 f,float length,bool marsh=false){
+        var r=Right(f);var up=Vector3.up;
+        float phase=p.x*.82f+p.z*1.6f;
+        int count=Mathf.CeilToInt(length*5);
+        for(int i=0;i<count;i++){
+            float a=phase+i*2.4f;
+            var root=p+f*(length*((i+.5f)/count-.5f))+r*(.15f*Mathf.Sin(a));
+            var axis=up*(.32f+.09f*Mathf.Sin(a*.38f)+.046f*Mathf.Sin(a))+r*(.07f*Mathf.Cos(a));
+            trim.Spray("63855aspray",root+axis*.38f,f*.245f,axis*.51f,r);
+            trim.Spray("89a267spray",root+axis*.42f,r*.25f,axis*.5f,f);
+            string petal=marsh?"deb94e":Mathf.Sin(a*.14f)>.15f?"aa91d7":"776198";
+            for(int j=-1;j<=1;j++){
+                var stem=axis+f*(j*.069f)+up*(.045f*Mathf.Cos(a+j));
+                var tip=root+stem*1.27f;
+                var w=(f*Mathf.Cos(a+j)+r*Mathf.Sin(a+j))*.031f;
+                for(int k=0;k<2;k++){
+                    trim.Face(petal,root+stem*.84f-w,root+stem*.84f+w,tip+w*.24f,tip-w*.24f);
+                    w=Vector3.Cross(up,w);
+                }
+            }
+        }
+    }
     // Angular low-poly core preserves volume past the cutout detail range.
     void Hedge(Batch mass,Batch trim,Vector3 p,Vector3 f,float length,float radius,float height){
         var r=Right(f);float phase=p.x*7.1f+p.z*3.3f;
@@ -151,6 +183,8 @@ public partial class Chengdu {
             mass.Face("63813d",L(x,k*.6f,.9f),L(x,0,1),L(v,0,1),L(v,k*.6f,.9f));
             mass.Face("35492c",L(v,-k*.78f,0),L(v,k*.78f,0),L(v,k*.64f,.87f),L(v,-k*.64f,.87f));
         }
+        if(p.sqrMagnitude<380*380&&Mathf.Sin(p.x*.23f+p.z*.13f)>.12f)
+            FlowerDrift(trim,p+up*(height*.76f),f,length*.85f);
         int count=Mathf.CeilToInt(length*3.2f);
         for(int j=0;j<count;j++){
             float t=phase+j*2.39996f;

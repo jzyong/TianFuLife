@@ -78,6 +78,7 @@ public partial class Chengdu {
             }
         }
         Clip(Junction+XZ(0,3),21,18.6f);
+        if(start.x< -3400&&start.z>9900&&start.z<10100)Clip(XZ(-3483,10003.22f),9,3.3f);
         if(JiaoziStreet(edge))Clip(XZ(-3307.8f,10022.99f),16.35f,20.42f);
         // Cut each arm against the actual skew stop line. A rectangular
         // cutout leaves yellow stripes passing through the opposing zebra.
@@ -140,25 +141,35 @@ public partial class Chengdu {
             }
         }
     }
+    // Visual tiles own each mesh once at its midpoint. A long arterial may
+    // start several cells away, so index the entire segment for speed queries.
+    readonly Dictionary<Vector2Int,List<Street>> roadLookup=new();
+    void IndexStreet(Street edge){
+        var margin=XZ(20,20);
+        var low=Index(Vector3.Min(edge.a,edge.b)-margin);
+        var high=Index(Vector3.Max(edge.a,edge.b)+margin);
+        for(int x=low.x;x<=high.x;x++)for(int z=low.y;z<=high.y;z++){
+            var id=new Vector2Int(x,z);
+            if(!roadLookup.TryGetValue(id,out var list))roadLookup[id]=list=new();
+            list.Add(edge);
+        }
+    }
     Street NearestStreet(Vector3 p,Vector3 heading){
         float best=400;Street found=null;
-        var cell=Index(p);
-        for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
-            if(!tiles.TryGetValue(cell+new Vector2Int(x,z),out var nearby))continue;
-            foreach(var edge in nearby.roads){
-                var ray=edge.b-edge.a;
-                var rel=Flat(p)-edge.a-Right(edge.Dir)*edge.Shift;
-                float alignment=Vector3.Dot(heading,edge.Dir);
-                float cost=(rel-ray*Mathf.Clamp01(Vector3.Dot(rel,ray)/ray.sqrMagnitude)).sqrMagnitude+
-                    12*(1-(edge.one?alignment:Mathf.Abs(alignment)));
-                if(cost<best){best=cost;found=edge;}
-            }
+        if(!roadLookup.TryGetValue(Index(p),out var nearby))return null;
+        foreach(var edge in nearby){
+            var ray=edge.b-edge.a;
+            var rel=Flat(p)-edge.a-Right(edge.Dir)*edge.Shift;
+            float alignment=Vector3.Dot(heading,edge.Dir);
+            float cost=(rel-ray*Mathf.Clamp01(Vector3.Dot(rel,ray)/ray.sqrMagnitude)).sqrMagnitude+
+                12*(1-(edge.one?alignment:Mathf.Abs(alignment)));
+            if(cost<best){best=cost;found=edge;}
         }
         return found;
     }
     Street currentRoad;
     Vector3 samplePos,sampleDir;
-    int speedLimit=>garage?20:park?40:currentRoad?.limit??30;
+    int speedLimit=>garage?20:park?40:currentRoad?.limit??60;
     bool speeding=>Mathf.RoundToInt(Mathf.Abs(s.speed)*3.6f)>speedLimit;
     void RefreshRoad(bool force=false){
         var heading=Q(s.yaw)*Vector3.forward;

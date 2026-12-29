@@ -31,6 +31,9 @@ public partial class Chengdu {
         buddy.Pose(partner,companionYaw,0,0,s.clock);
     }
     void EndPair(){
+        if(StationRiding)StopStationLift();
+        if(InsideMetro)CloseConcourse();
+        EndDrinks();
         footsteps.Clear();returnIndex=-1;lastMapCount=-1;
         spotting=false;ResetLift();CancelTour();tourDone=false;gardenGuide=0;riding=false;seated=false;seatProgress=0;walking=false;WalkCursor();trail.Clear();inputStep=footVelocity=Vector3.zero;
         foreach(var person in walkers)person?.root.gameObject.SetActive(false);
@@ -96,7 +99,9 @@ public partial class Chengdu {
             if(length<.001f){trail.RemoveAt(0);continue;}
             var next=Vector3.MoveTowards(Flat(partner),Flat(target.p),budget);
             bool below=target.below;
-            if(!below&&next.z>7100&&next.z<7560&&DeckHeight(next,partner.y,out var level))next.y=level;
+            if(!below&&RingStep(partner,ref next)){
+                if(next==partner)break;
+            }else if(!below&&next.z>7100&&next.z<7560&&DeckHeight(next,partner.y,out var level))next.y=level;
             else {
                 next.y=WalkingHeight(next,below);
                 if(!CanStand(next,below)){
@@ -119,6 +124,8 @@ public partial class Chengdu {
         frameTogether=Mathf.MoveTowards(frameTogether,framing,dt*2);
         float distance=Flat(partner-old).magnitude;
         if(distance>.0001f)companionYaw=Mathf.MoveTowardsAngle(companionYaw,Yaw(partner-old),dt*475);
+        else if(AtCoffee(foot)&&AtCoffee(partner))
+            companionYaw=Mathf.MoveTowardsAngle(companionYaw,Yaw(CoffeePoint(0,0,0)-partner),dt*315);
         float scale=walkKid?1:.735f;
         companionStride=Mathf.MoveTowards(companionStride,distance>.0001f?Mathf.Min(1,.62f+distance/(dt*scale)*.135f):0,dt*8);
         companionJog=Mathf.MoveTowards(companionJog,Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.05f,3.23f,distance/(dt*scale))),dt*4.5f);

@@ -56,15 +56,24 @@ public partial class Chengdu {
     Gamepad soloPad;
     Command solo;
     bool InLocal=>players.Count!=0;
+    // Request dependencies while people choose seats. Keep the asset
+    // handles for repeat visits, without instantiating more scene objects.
+    ResourceRequest adultAssets,childAssets,contactAssets;
     void Join(Gamepad g){
         if(seats.Count==4)return;
         foreach(var seat in seats)if(seat.pad==g)return;
+        if(seats.Count==0){
+            adultAssets??=Resources.LoadAsync<GameObject>("Models/LinWalk");
+            childAssets??=Resources.LoadAsync<GameObject>("Models/XiaoWalk");
+            contactAssets??=Resources.LoadAsync<Shader>("ParkContact");
+        }
         seats.Add(new Seat(g,seats.Count));
     }
     void OpenLobby(Gamepad g){
         if(park||train||photoAngle>=0||menu!=0||riding||ridingLift!=null||rooftop!=null||touring||seated){
             Tell("请先回到城市自由活动");return;
         }
+        StopContacts();engine.volume=siren.volume=0;
         seats.Clear();Join(g);lobby=true;openingVisible=false;
         if(rear)rear.enabled=false;
         Cursor.lockState=CursorLockMode.None;Cursor.visible=true;
@@ -96,6 +105,7 @@ public partial class Chengdu {
         var g=Gamepad.current;
         soloPad=g!=null&&g.added?g:null;
         solo=soloPad==null?default:ReadControls(soloPad);
+        if(tray){CoffeeInput();return true;}
         if(menu!=0&&solo.back){if(menu==5)CloseChart();else menu=0;WalkCursor();return true;}
         if(flying){Fly(Input.GetKeyDown(KeyCode.F3)?ReadControls(null):FlightCommand());return true;}
         if(menu==0&&(Application.isFocused||localAudit)){
@@ -104,7 +114,7 @@ public partial class Chengdu {
         }
         if(menu!=0||photoAngle>=0)return false;
         if(Input.GetKeyDown(KeyCode.F3)||solo.fly){LaunchDrone();return true;}
-        if(solo.map&&!train&&!park){ShowRoute();return true;}
+        if(!InsideMetro&&solo.map&&!train&&!park){ShowRoute();return true;}
         if(solo.sky){s.sky=(s.sky+1)%SkyCount;LightPreset();}
         if(solo.reset&&!walking&&!train)RepairHere();
         if(solo.extra&&!walking&&!park&&!train){if(s.pilot)TakeWheel();else ResumeGuidance();}
@@ -127,7 +137,7 @@ public partial class Chengdu {
             Tell("请在室外步行或停车后起飞");return;
         }
         if(!walking){TakeWheel();s.speed=0;}
-        engine.volume=siren.volume=scrapeSource.volume=0;
+        StopContacts();engine.volume=siren.volume=0;
         throttle=turn=0;inputStep=footVelocity=Vector3.zero;
         launch=air=(walking?foot:s.p)+Vector3.up*4;
         velocityAir=Vector3.zero;droneYaw=walking?lookYaw:s.yaw;dronePitch=22;

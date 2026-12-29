@@ -81,8 +81,8 @@ public partial class Chengdu {
             if(extension<run+.1f)break;
             run=extension;end=far;next=continuation;
         }
-        if(run<42||ApproachSpeed(origin,f,14)<13.9f)return false;
-        float cruise=Mathf.Min(14,edge.limit/3.6f);
+        float cruise=edge.limit/3.6f;
+        if(run<42||ApproachSpeed(origin,f,cruise)<cruise-.1f)return false;
         Agent slow=null;float range=49;
         foreach(var a in job.agents){
             if(a.cachedPosition.y<0||Vector3.Dot(f,a.cachedForward)<.976f)continue;

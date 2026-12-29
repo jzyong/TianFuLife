@@ -63,6 +63,7 @@ public partial class Chengdu {
     void StartLocal(){
         lobby=false;openingVisible=false;savedMask=cam.cullingMask;cam.enabled=false;body.gameObject.SetActive(false);
         if(walking)foreach(var a in walkers)a.root.gameObject.SetActive(false);
+        if(InsideMetro)stationInterior.gameObject.SetActive(false);
         if(rear)rear.enabled=false;
         RiverMirror(Vector3.zero,false);
         exitAsked=-1;
@@ -194,6 +195,7 @@ public partial class Chengdu {
         cam.cullingMask=savedMask;cam.enabled=true;
         body.gameObject.SetActive(true);
         if(walking)foreach(var a in walkers)a.root.gameObject.SetActive(true);
+        if(InsideMetro)stationInterior.gameObject.SetActive(true);
         s.sky=priorSky;Quality(priorQuality);LightPreset();lampsDirty=true;
         filledCell=null;Stream(MapEye,true);WalkCursor();
         if(!walking)Sync();
@@ -202,7 +204,7 @@ public partial class Chengdu {
         foreach(var p in players){
             if(p==except)continue;
             if(!p.Racing&&!p.car.basement&&h.Hits(Sedan(p.car.p,p.car.yaw)))return true;
-            if(!p.driving&&h.Hits(Foot(p.pos)))return true;
+            if(!p.driving&&(!NearRing(p.pos)||p.pos.y<1.94f)&&h.Hits(Foot(p.pos)))return true;
         }
         return CrowdHit(h);
     }
@@ -253,7 +255,13 @@ public partial class Chengdu {
         var delta=move*speed*dt;
         void Slide(Vector3 d){
             if(d.sqrMagnitude<1e-10f)return;
-            var to=p.pos+d;to.y=WalkingHeight(to,false);
+            var to=p.pos+d;
+            if(RingStep(p.pos,ref to)){
+                foreach(var other in players)
+                    if(other!=p&&!other.driving&&Mathf.Abs(other.pos.y-to.y)<1.5f&&Foot(to).Hits(Foot(other.pos)))return;
+                p.pos=to;return;
+            }
+            to.y=WalkingHeight(to,false);
             if(Free(p,to,false))p.pos=to;
         }
         Slide(XZ(delta.x,0));Slide(XZ(0,delta.z));

@@ -42,7 +42,11 @@ public partial class Chengdu {
         foreach(var q in s.route)bounds.Encapsulate(q);
         if(previewPath!=null)foreach(var q in previewPath)bounds.Encapsulate(q);
         if(walking)bounds.Encapsulate(Flat(s.p));
-        if(LeafActive)foreach(var q in LeafPath)bounds.Encapsulate(q);
+        if(LeafActive){
+            foreach(var q in LeafPath)bounds.Encapsulate(q);
+            if(gardenGuide==4&&OnMallLink)foreach(var q in mallLink)bounds.Encapsulate(q);
+            if(gardenGuide>=3)bounds.Encapsulate(new Bounds(RingCentre,XZ(128,128)));
+        }
         if(Returning){
             for(int i=0;i<=returnIndex;i++)bounds.Encapsulate(footsteps[i].p);
         }else if(s.pin.HasValue)bounds.Encapsulate(s.pin.Value);
@@ -164,6 +168,18 @@ public partial class Chengdu {
             Stroke(chartData,ChartW,ChartH,a,b,width,ink);
         }
         bool hasSchool=SchoolLabel(out var label);
+        if(pixelsPerMetre>.68f){
+            void Building(Vector3 center,string name){
+                var at=PixelAt(center);
+                float width=name.Length*17+12;
+                var box=new Rect(at.x-width*.5f,ChartH-at.y-12,width,25);
+                if(box.x<15||box.xMax>ChartW-15||box.y<50||box.yMax>ChartH-52)return;
+                if((at-PixelAt(MapEye)).sqrMagnitude<36*36)return;
+                roadText.Add((box,name));printed.Add(name);
+            }
+            Building(XZ(-3958,10110),"悠方购物中心");
+            Building(XZ(-3600,9909),"东方希望中心");
+        }
         foreach(var e in streets){
             var a=PixelAt(e.a);var b=PixelAt(e.b);
             bool major=e.w>=10||e.SixLane;
@@ -245,7 +261,7 @@ public partial class Chengdu {
         RectFill(x,top,width,h+170,Ink);RectFill(x,top,width,3,Mint);
         TextAt(x+20,top+14,walking?"步行探索":s.pilot?StopName(s.destination):"城市地图",23,Color.white,205);
         string title=Returning?"原路回车   "+DistanceText(BackDistance):previewPath!=null?"路线预览":
-            LeafActive?(gardenGuide==1?"银杏书亭   ":"返回车位   ")+DistanceText(LeafDistance(out _,out _)):
+            LeafActive?(gardenGuide==CoffeeOut?"西南咖啡厅   ":gardenGuide==3?"交子之环   ":gardenGuide==1?"银杏书亭   ":"返回车位   ")+DistanceText(LeafDistance(out _,out _)):
             s.route.Count>0?"路线剩余   "+DistanceText(Remaining()):walking?"距车   "+DistanceText((foot-s.p).magnitude):"自由探索";
         TextAt(x+232,top+18,title,17,Gold,200);
         if(Btn(x+width-407,top+12,124,"当前位置"))FocusMap(MapEye,walking?3.8f:1.85f);

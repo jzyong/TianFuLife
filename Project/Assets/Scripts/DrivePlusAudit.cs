@@ -11,6 +11,31 @@ public partial class Chengdu {
             if(!value)errors++;
             Debug.Log($"PLUS {label} {value}");
         }
+        Check("quiet-replay",engine.mute&&siren.mute&&impacts.mute&&scrapeSource.mute);
+        Scrape(0,4);Scrape(14,0);
+        Check("quiet-contact",!scrapeSource.isPlaying);
+        float savedSpeed=s.speed;
+        s.speed=9;
+        Scrape(9,1);
+        Check("scrape-start",scrapeSource.isPlaying&&!scrapeSource.loop&&scrapeSource.clip.length<.22f);
+        // Replay timeScale remains zero throughout. No contact refresh or simulation timer.
+        yield return new WaitForSecondsRealtime(.38f);
+        Check("scrape-decay",!scrapeSource.isPlaying);
+        Scrape(9,1);
+        bool repeated=false;
+        double until=Time.unscaledTimeAsDouble+.85;
+        while(Time.unscaledTimeAsDouble<until){
+            yield return null;
+            Scrape(9,1);
+            if(Time.unscaledTimeAsDouble>=until-.5&&scrapeSource.isPlaying)repeated=true;
+        }
+        Check("scrape-held",!repeated&&!scrapeSource.isPlaying);
+        yield return new WaitForSecondsRealtime(.4f);
+        Scrape(9,1);
+        Check("scrape-reentry",scrapeSource.isPlaying);
+        s.speed=0;Sound();
+        Check("scrape-stop",!scrapeSource.isPlaying);
+        s.speed=savedSpeed;
         var test=new DriveState();
         float sprint=0;
         for(int i=0;i<6000;i++){

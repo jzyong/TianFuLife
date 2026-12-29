@@ -184,7 +184,8 @@ public partial class Chengdu {
     static readonly (Vector3 centre,Vector3 axis,float span,float stop)[] financeZebras={
         (XZ(-3320.45f,10020.83f),Vector3.right,21.45f,8.43f),
         (XZ(-3308.64f,10039.83f),Vector3.back,17.33f,5.53f),
-        (XZ(-3307.14f,10006.07f),Vector3.forward,17.33f,5.53f)
+        (XZ(-3307.14f,10006.07f),Vector3.forward,17.33f,5.53f),
+        (XZ(-3483,10003.22f),Vector3.forward,18.1f,6.05f)
     };
     readonly CrossingWatch[] financeWatch=new CrossingWatch[financeZebras.Length];
     float FinanceGap(Vector3 origin,Vector3 f,float front){
@@ -216,6 +217,24 @@ public partial class Chengdu {
         return distance<2.35f||distance>48?float.PositiveInfinity:Mathf.Max(0,distance-3.04f);
     }
 
+    // A non-overlapping hull alone is not enough space to join a queue
+    // at cruising speed. Reserve a headway in front and behind before spawn.
+    bool SafeTrafficEntry(Agent car,Vector3 start,Vector3 heading){
+        var lateral=Right(heading);
+        int nearby=0;
+        foreach(var other in job.agents){
+            if(other==car||other.cachedPosition.y<0)continue;
+            var delta=other.cachedPosition-start;
+            // Count moving vehicles as well: several incoming platoons
+            // can otherwise all be spawned before the first reaches red.
+            if(delta.sqrMagnitude<95*95&&++nearby>=4)return false;
+            if(Mathf.Abs(Vector3.Dot(delta,lateral))>2.4f)continue;
+            float along=Vector3.Dot(delta,heading);
+            float speed=along>=0?car.speed:Mathf.Max(0,other.actual);
+            if(Mathf.Abs(along)<HalfLength(car.kind)+HalfLength(other.kind)+3+1.45f*speed)return false;
+        }
+        return true;
+    }
     void Traffic(float dt){
         if(!InLocal&&(park||train||garage&&s.p.x> -40&&!walking))return;
         int n=0;
@@ -248,7 +267,7 @@ public partial class Chengdu {
                 float entry=r.cutIn>0?r.cutIn+HalfLength(a.kind)+1.32f:0;
                 if(entry>0&&(r.b-r.a).magnitude-entry-r.cutOut<HalfLength(a.kind)+1.32f)continue;
                 var start=r.a+TrafficOffset(r.a,r.b)+heading*entry;
-                if(Arriving(start)||StreetHit(TrafficHull(a,start,Yaw(heading)),a))continue;
+                if(Arriving(start)||StreetHit(TrafficHull(a,start,Yaw(heading)),a)||!SafeTrafficEntry(a,start,heading))continue;
                 n++;a.prioritySince=a.conflictWait=0;a.yielding=false;ResetTrafficDamage(a);a.prev=r.a;a.next=r.b;
                 a.t.SetPositionAndRotation(start,Q(Yaw(heading)));
                 a.kick=Vector3.zero;a.actual=a.speed;a.waiting=a.retreat=0;a.cachedPosition=start;a.cachedForward=heading;a.hull=TrafficHull(a,start,Yaw(heading));
@@ -307,7 +326,7 @@ public partial class Chengdu {
                 continue;
             }
             Vector3 goal=a.next+TrafficOffset(a.prev,a.next);
-            float target=ApproachSpeed(origin+f*(HalfLength(a.kind)-2.24f),f,a.speed*(1-a.damage.loss*.85f));
+            float target=ApproachSpeed(origin+f*(HalfLength(a.kind)-2.24f),f,a.speed*(1-a.damage.loss*.85f),a.actual);
             float reservation=YieldDistance(origin,f,a.actual,a.kind);
             float junction=JunctionGap(a,f);
             a.conflictWait=target>1&&a.actual<1.2f&&Mathf.Min(reservation,junction)<.5f?a.conflictWait+dt:0;

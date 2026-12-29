@@ -89,8 +89,8 @@ public partial class Chengdu {
         s.chassis=new Chassis();s.steer=0;Sync();
         Tell("车辆已修复");
     }
-    // Only escalate a stationary queue when its head is blocked by a crossing
-    // vehicle. Ordinary following, a red phase and an occupied exit are waits.
+    // Follow the stopped queue to distinguish a crossing lock or a failed
+    // pull-over from normal following and waiting at a signal.
     bool CrossingLock(Vector3 p,Vector3 f,float dt){
         var g=s.guidance;var lead=s.queuedBehind;
         if(lead==null||lead.actual>.15f||ApproachSpeed(lead.cachedPosition,lead.cachedForward,14)<13.9f){
@@ -98,7 +98,10 @@ public partial class Chengdu {
         }
         // A failed pull-over can wedge the lead between a second row and the
         // player. Stop repeatedly requesting the same displacement.
-        bool blocked=s.queueTime>10&&!lead.yielding&&lead.waiting>2.4f&&
+        // The lead's own wait timer can reset while several rows inch against
+        // each other. queueTime requires the same stopped, non-yielding lead
+        // and a clear signal for both vehicles. Still check the queue ahead.
+        bool blocked=s.queueTime>35||s.queueTime>10&&!lead.yielding&&lead.waiting>2.4f&&
                      lead.retreat<=.25f&&Mathf.Abs(Vector3.Dot(lead.cachedPosition-p,Right(f)))<1.96f;
         var head=lead;
         // Follow stopped traffic around a bend, stopping at the first gap.
@@ -121,6 +124,7 @@ public partial class Chengdu {
             }
             if(next==null){
                 blocked|=head.conflictWait>4||head.waiting>4||depth==0&&s.queueTime>7&&!lead.yielding;
+                if(g.stationary>35&&head.yielding)blocked=true;
                 break;
             }
             head=next;
@@ -147,7 +151,11 @@ public partial class Chengdu {
             else Navigate(-1);
             g.attempts=tries;g.progress=Flat(s.p);return true;
         }
-        if((p-g.progress).sqrMagnitude>10*10){g.progress=p;g.attempts=0;g.stalled=0;}
+        if((p-g.progress).sqrMagnitude>10*10){g.progress=p;g.attempts=0;g.stalled=g.stationary=0;}
+        // Small back-and-forth movements in a blocked merge can restart
+        // individual contact timers. Track net progress across the whole queue.
+        if(ApproachSpeed(p,f,14)<13.9f)g.stationary=0;
+        else g.stationary+=dt;
         // A glancing collision can leave nonzero wheel speed while the swept
         // body stays pinned. Trust sustained contact only until it moves 50 cm.
         if(s.clock<g.retry||(Mathf.Abs(s.speed)>.55f&&s.held<.1f)||ApproachSpeed(p,f,14)<1){
@@ -161,7 +169,8 @@ public partial class Chengdu {
             g.stalled+=dt;
             if(g.stalled>=3){
                 g.stalled=0;
-                if(Replan(true)){
+                if(s.destination<0)Navigate(-1);
+                if(s.destination<0?s.pilot:Replan(true)){
                     s.passTimer=s.clock+6;
                     if(s.turns.direction!=0)s.turns.Toggle(s.turns.direction);
                     return true;
@@ -170,6 +179,7 @@ public partial class Chengdu {
             return false;
         }
         bool locked=CrossingLock(p,f,dt);
+        if(g.stationary>35&&s.held>.01f&&s.queuedBehind==null)locked=true;
         if(!locked&&(s.queuedBehind!=null&&s.held<.2f||s.held<.1f&&s.clock>=g.contactUntil)){
             g.stalled=0;return false;
         }

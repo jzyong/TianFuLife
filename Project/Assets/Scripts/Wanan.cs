@@ -11,6 +11,7 @@ public partial class Chengdu {
     int CrossPhase=>s.clock%26<17?0:s.clock%26<23?2:s.clock%26<25?1:0;
     void UpdateSignal(){
         if(park)return;
+        foreach(var light in visibleSignals)SetLenses(light);
         RefreshLeds();
         int signature=SignalPhase*27+CrossPhase*9+LegPhase(true)*3+LegPhase(false);
         if(signature==previousPhase)return;
@@ -20,16 +21,18 @@ public partial class Chengdu {
             signals[j].sharedMaterial=Mat(phase!=i?"252d33":i==0?"ff2821!":i==1?"ff9a13!":"22ff83!");
         }
     }
-    float ApproachSpeed(Vector3 p,Vector3 f,float max){
+    float ApproachSpeed(Vector3 p,Vector3 f,float max,float speed=0){
+        max=CityApproach(p,f,max,speed);
         float stop;int phase;
-        if((p-Interchange).sqrMagnitude<90*90){
+        float preview=Mathf.Clamp(speed*speed/5.4f+speed*.6f+6,47,SignalRange);
+        if((p-Interchange).sqrMagnitude<(preview+32)*(preview+32)){
             foreach(var arm in approaches){
                 var delta=arm.line-p;
                 if(Vector3.Dot(arm.f,f)<.9f||Mathf.Abs(Vector3.Dot(delta,Right(arm.f)))>arm.width*.5f+.31f)continue;
                 stop=Vector3.Dot(delta,arm.f)-2.62f;
                 phase=LegPhase(arm.index>=15);
-                if(phase==2||stop< -1||stop>47||phase==1&&stop<5)continue;
-                return Mathf.Min(max,Mathf.Sqrt(5.4f*Mathf.Max(0,stop-.1f)));
+                if(stop< -1||stop>preview)continue;
+                return SignalSpeed(max,stop,phase,speed);
             }
         }
         if(Vector3.Dot(Approach,f)>.83f&&Mathf.Abs(Vector3.Dot(Junction-p,Right(Approach)))<4.5f){
@@ -40,8 +43,7 @@ public partial class Chengdu {
             if(Mathf.Abs(p.z-laneZ) > 5)return max;
             stop=(Junction.x-p.x)*Mathf.Sign(f.x)-24.5f;phase=CrossPhase;
         }
-        if(phase==2||stop< -1||stop>45||phase==1&&stop<5)return max;
-        return Mathf.Min(max,Mathf.Sqrt(5.4f*Mathf.Max(0,stop-.1f)));
+        return SignalSpeed(max,stop,phase,speed);
     }
     static readonly Vector3 sideMast=Junction-Approach*13+Right(Approach)*5.25f;
     // Offset poles clear of the lane edges. Signs use the same anchors as Tools/wayfinding.py.
@@ -92,7 +94,46 @@ public partial class Chengdu {
             }
         }
     }
+    // Interpret the gate in layers, leaving the signed clearance, lane edges and solids intact.
+    void GardenPortal(Batch b){
+        var trim=b.Trim(XZ(-76,0));
+        void Detail(string id,float x,float y,float z,float w,float h,float d)=>
+            trim.Box(id,P(x,y,z),P(w,h,d));
+        b.Box("353c40",P(-76,4.95f,0),P(6.88f,.16f,15.38f));
+        b.Box("645447",P(-76,5.09f,0),P(6.42f,.12f,14.91f));
+        b.Box("48535c",P(-76,5.2f,0),P(5.82f,.1f,14.3f));
+        for(int side=-1;side<=1;side+=2){
+            float fascia=-76+side*3.44f;
+            Detail("ad9271",fascia,4.921f,0,.044f,.057f,15.4f);
+            Detail(seaPearl,fascia-side*.16f,4.862f,0,.066f,.018f,15);
+            float post=side*5.23f,z=side*10.37f;
+            b.Box("353c40",P(-76,.29f,post),P(2.67f,.58f,1.4f));
+            b.Box("645447",P(-76,4.27f,post),P(2.78f,.4f,1.43f));
+            for(int face=-1;face<=1;face+=2){
+                float x=-76+face*1.28f;
+                Detail("353c40",x,2.34f,post,.073f,3.52f,1.26f);
+                for(int j=-5;j<=5;j++)
+                    Detail(j==0?seaGold:"ad9271",x+face*.059f,2.34f,post+j*.112f,.068f,3.51f,.048f);
+                Detail("ad9271",x,4.1f,post,.28f,.07f,1.41f);
+                Detail("ad9271",x,.61f,post,.2f,.06f,1.35f);
+            }
+            RegisterLamp(P(-77.92f,3.81f,side*3.96f),6);
+            RegisterLamp(P(-82.45f,2.04f,z),6);
+            Detail("645447",-82.79f,.49f,z,.13f,.085f,8.23f);
+            Detail(seaGold,-82.812f,.42f,z,.031f,.027f,8.12f);
+            for(int row=0;row<2;row++){
+                float span=side*(5.92f+row*8.91f);
+                Detail("5d6262",-86.72f,.057f,span,9.84f,.009f,.31f);
+                Detail("c5bca9stone",-86.72f,.057f,span+.21f*side,9.84f,.01f,.073f);
+            }
+            Detail("353c40",-89.25f,.057f,z,.19f,.01f,8.57f);
+            for(int j=-41;j<=41;j++)Detail("707579",-89.25f,.065f,z+j*.102f,.18f,.009f,.046f);
+            Hedge(b,trim,P(-81.72f,.52f,z),Vector3.forward,7.95f,.43f,.53f);
+            FlowerDrift(trim,P(-82.36f,.53f,z),Vector3.forward,7.7f);
+        }
+    }
     void EntranceDetails(Batch b,Transform t){
+        GardenPortal(b);
         Model(t,"Wayfinding",Vector3.zero);
         void Box(string c,float x,float y,float z,float w,float h,float d)=>b.Box(c,P(x,y,z),P(w,h,d));
         for(int a=-1;a<=1;a+=2){
@@ -154,6 +195,10 @@ public partial class Chengdu {
         StopBox("2e414d",P(-116.34f,1.68f,69),P(.08f,2.75f,7.78f));
 
         for(int k=-1;k<=1;k+=2){
+            StopBox("ad9271",P(-115,3.18f,69+k*4.38f),P(3.62f,.19f,.064f));
+            StopBox(seaPearl,P(-113.28f,3.058f,69+2*k),P(.057f,.043f,3.98f));
+            RegisterLamp(StopPoint(P(-114.94f,2.93f,69+2*k)),6);
+            FlowerDrift(shelter,StopPoint(P(-115,.72f,69+k*4.57f)),rotation*Vector3.right,2.4f);
             StopBox("ffedbc!",P(-115,3.058f,69+2*k),P(.11f,.04f,3.42f));
             StopBox("9a9d97",P(-115,.34f,69+4.57f*k),P(2.94f,.68f,1.19f));
             StopBox("645447",P(-115,.694f,69+4.57f*k),P(2.78f,.042f,1.06f));
@@ -204,8 +249,8 @@ public partial class Chengdu {
             Box("857362",-76,1.09f,k*10,1.05f,2.18f,8.5f);
             for(int j=0;j<24;j++)Box("c4b9a9",-76.57f,1.3f,k*(6+j*.34f),.21f,2.6f,.094f);
             Box("9a9d97",-78,.42f,k*10,1.8f,.84f,7.6f);
-            Box("355833",-78,.98f,k*10,1.64f,.62f,7.4f);
-            for(int j=0;j<12;j++)Box("517943",-78,1.25f,k*(6.7f+j*.6f),1.41f,.18f+.12f*Mathf.Sin(j),.54f);
+            var bed=P(-78,.84f,k*10);
+            Hedge(b,b.Trim(bed),bed,Vector3.forward,7.4f,.78f,.56f);
             Box("48535c",-76,4.58f,k*3.7f,6,.2f,7.41f);
             Box("c4b9a9",-76,4.76f,k*3.65f,6.26f,.22f,7.3f);
             Box("ffedbc!",-76,4.11f,k*4.6f,3.88f,.037f,.037f);

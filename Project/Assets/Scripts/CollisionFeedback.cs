@@ -3,21 +3,26 @@ using UnityEngine;
 public partial class Chengdu {
     AudioSource impacts,scrapeSource;
     AudioClip[] strikes=new AudioClip[4];
-    float scrapeUntil;
+    double nextImpact,nextGlass;
+    double lastRub=double.NegativeInfinity;
     // Generate short, non-musical transients once. A seeded generator keeps
     // timbre independent from the simulation's traffic random sequence.
     void CollisionAudio(){
         var rng=new System.Random(785);
         const int rate=44100;
         for(int k=0;k<4;k++){
-            int count=(int)(rate*new[]{.28f,.74f,.64f,1.13f}[k]);
+            int count=(int)(rate*new[]{.28f,.74f,.64f,.20f}[k]);
             var samples=new float[count];float low=0,slow=0,peak=.01f;
             for(int i=0;i<count;i++){
                 float t=i/(float)rate;
                 float noise=(float)rng.NextDouble()*2-1;
                 low+=.2f*(noise-low);slow+=.037f*(noise-slow);
                 float value;
-                if(k==3)value=(noise-low)*.17f+low*(.25f+.18f*Mathf.Sin(t*152));
+                if(k==3){
+                    // Keep the contact rasp short, band-limited and tapered at both ends.
+                    float envelope=Mathf.Clamp01(t/.014f)*Mathf.Clamp01((.20f-t)/.086f);
+                    value=(low-slow)*(.5f+.115f*Mathf.Sin(t*152))*envelope;
+                }
                 else if(k==2){
                     float burst=Mathf.Repeat(t*17+t*t*41,1);
                     value=(noise-low)*Mathf.Exp(-6*t-8*burst)+.09f*Mathf.Sin(t*20827)*Mathf.Exp(-12*t);
@@ -35,12 +40,51 @@ public partial class Chengdu {
         }
         impacts=gameObject.AddComponent<AudioSource>();
         scrapeSource=gameObject.AddComponent<AudioSource>();scrapeSource.clip=strikes[3];
-        scrapeSource.volume=0;scrapeSource.loop=true;scrapeSource.Play();
+        scrapeSource.volume=0;scrapeSource.loop=false;
+    }
+    // A collision may happen just before a pause, clock reset or mode switch.
+    // A finite clip dies on its own even when simulation time stops.
+    void Scrape(float slip,float impulse){
+        if(!scrapeSource||menu!=0||walking||s.parked||train||photoAngle>=0||flying||lobby||InLocal)return;
+        if(slip<1.65f||impulse<.035f)return;
+        // Trigger on entry only. Renew the latch even while the clip is playing.
+        // Solver chatter or a long slide along a wall must not restart the sample.
+        double now=Time.unscaledTimeAsDouble;
+        bool sustained=now-lastRub<.32;
+        lastRub=now;
+        if(sustained||scrapeSource.isPlaying)return;
+        float amount=Mathf.InverseLerp(1.65f,15,slip);
+        float load=Mathf.InverseLerp(.035f,1.5f,impulse);
+        scrapeSource.pitch=.93f+.24f*amount;
+        scrapeSource.volume=(.022f+.082f*amount)*(.34f+.66f*load);
+        scrapeSource.Play();
+    }
+    void StopContacts(){
+        if(scrapeSource){scrapeSource.Stop();scrapeSource.volume=0;}
+        if(impacts)impacts.Stop();
+        nextImpact=nextGlass=0;
+        lastRub=double.NegativeInfinity;
+    }
+    float ImpactGain(float force,Vector3 point){
+        if(InsideMetro||StationRiding)return 0;
+        var listener=walking?foot:s.p;
+        return force*Mathf.Clamp01(1-(point-listener).magnitude/48);
     }
     void CrashSound(int kind,float force,Vector3 point){
-        if(!impacts||menu!=0)return;
-        float volume=force*Mathf.Clamp01(1-(point-s.p).magnitude/65);
-        if(volume>.01f)impacts.PlayOneShot(strikes[kind],volume);
+        if(!impacts||impacts.mute||menu!=0||lobby||flying||photoAngle>=0)return;
+        float volume=ImpactGain(force,point);
+        if(volume<=.012f)return;
+        // Traffic chains may produce dozens of contacts in a single audio buffer.
+        // Glass has a separate cooldown so the initial impact remains audible.
+        double now=Time.realtimeSinceStartupAsDouble;
+        if(kind==2){
+            if(now<nextGlass)return;
+            nextGlass=now+.35;
+        }else{
+            if(now<nextImpact)return;
+            nextImpact=now+.135;
+        }
+        impacts.PlayOneShot(strikes[kind],volume*.64f);
     }
     static float TrafficMass(int kind)=>kind switch {5=>11500,3=>7900,4=>4800,2=>3100,_=>1600};
     void TrafficStrike(Agent a,Vector3 normal,float impulse){

@@ -28,10 +28,13 @@ def select(files):
         matched = []
         for pattern, cases in (
             ("orchard|market|xiaoman", ["orchard", "market", "roam"]),
+            ("cruise|citysignals|traffic_signals|trafficsignals|localprogress", ["cruisecheck", "handling", "roam", "driveplus", "routes"]),
             ("traffic|guidance|junction|drive|route|pilot|road|extras", ["driveplus", "routes"]),
             ("contact|chassis|collision|handling|damage", ["handling", "driveplus"]),
             ("roam|walk|map", ["roam"]),
             ("local|split|parkbench|playcourt|parkcontact", ["local"]),
+            ("metrohall|concourse|stationstreet|stationlift", ["concourse", "roam", "driveplus"]),
+            ("jiaozi|halo|ginkgoroom|ringcoffee|ringground|ringspiral|ringlight|coffeeglass|coffeevisit", ["halo", "ginkgo", "roam"]),
             ("tide|plaza", ["tide"]),
             ("parkbench", ["parkbench"]),
         ):

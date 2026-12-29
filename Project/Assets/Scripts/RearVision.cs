@@ -62,11 +62,15 @@ public partial class Chengdu {
         TextAt(center-149,26,"后视   /   B",13,Color.white,75);
     }
     void OnDestroy(){
+        foreach(var mesh in barMeshes)if(mesh)Destroy(mesh);
         if(chart)Destroy(chart);
         if(miniMap)Destroy(miniMap);
-        ReleaseTwinLights();ReleaseSea();
+        ReleaseSilk();ReleaseTwinLights();ReleaseSea();
         if(apartmentSheet){apartmentSheet.Release();Destroy(apartmentSheet);}
         if(panePainter)Destroy(panePainter);
+        if(officeSheet){officeSheet.Release();Destroy(officeSheet);}
+        if(shopSheet){shopSheet.Release();Destroy(shopSheet);}
+        if(officePainter)Destroy(officePainter);
         if(shoal)Destroy(shoal);
         if(rear){rear.targetTexture=null;Destroy(rear.gameObject);}
         if(reverseFeed){reverseFeed.Release();Destroy(reverseFeed);}

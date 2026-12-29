@@ -160,6 +160,16 @@ public partial class Chengdu {
             RectFill(0,0,w,720,new Color(0,.015f,.035f,.63f));
             RoutePanel(w);return;
         }
+        if(tray){CoffeePanel(w);return;}
+        if(StationRiding){StationRidePanel(w);return;}
+        if(InsideMetro&&!spotting&&menu!=6){
+            MetroPanel(w);
+            if(menu==4){
+                RectFill(w*.5f-127,28,254,43,Ink);
+                TextAt(w*.5f-127,35,"已暂停    Esc 继续",16,Gold,254,TextAnchor.MiddleCenter);
+            }
+            return;
+        }
         if(spotting&&walking&&menu==0){SightHud(w);return;}
         if(Returning&&menu==0)GuideBack(w);
         else if(s.pin.HasValue&&menu==0&&!park&&!train)PinGuide(w);
@@ -189,6 +199,12 @@ public partial class Chengdu {
                 TextAt(41,110,"芙蓉岛公园   /   "+(foot.y>5?"屋顶观景台":foot.y>.17f?(foot.x< -1340?"花园坡道":foot.z>7160&&foot.x< -1302?"北桥":"东桥"):OnIsland(foot)?"林间步道":"岸边入口"),16,Gold);
              }else if(!footBelow&&(InHall(foot)||!tourDone&&Flat(foot-ExpoGate).sqrMagnitude<132*132)){
                 HallHud();
+            }else if(!footBelow&&AtCoffee(foot)){
+                RectFill(24,106,352,38,Ink);
+                TextAt(41,110,"交子之环   /   E 到吧台调制两杯饮品",16,Gold);
+            }else if(!footBelow&&AtMallBench(foot)){
+                RectFill(24,106,352,38,Ink);
+                TextAt(41,110,seatProgress>0?"悠方广场   /   E 起身   C 视角":NearbyBench()>=0?"悠方广场   /   E 一起坐下":"悠方广场   /   走到长椅前",16,Gold);
             }else if(!footBelow&&ReadingDeck(foot)){
                 RectFill(24,106,352,38,Ink);
                 TextAt(41,110,seatProgress>0?"银杏书亭   /   E 起身   C 视角":NearbyBench()>=0?"银杏书亭   /   E 一起坐下":"银杏书亭   /   入内到长椅前",16,Gold);

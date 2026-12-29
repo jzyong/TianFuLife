@@ -11,6 +11,7 @@ public partial class Chengdu {
         public Errand fruit=new Errand();
         public Vector3 p=P(20.5f,-4,6.8f);
         public Damage damage=new Damage();
+        public CruiseRoute cruise;
         public Guidance guidance=new Guidance();
         public Chassis chassis=new Chassis();
         public float yaw=0,speed,steer,spin,clock,gate,rail,work,load;
@@ -49,6 +50,14 @@ public partial class Chengdu {
         publicParking=Rows("Parking").Select(r=>Point(r[0])).ToArray();
         AudioSetup();ReadCity();SetupExtras();Switch(0);Quality(1);
         string[] args=Environment.GetCommandLineArgs();int test=Array.IndexOf(args,"-audit");
+        int cruiseTest=Array.IndexOf(args,"-cruisecheck");
+        if(cruiseTest>=0&&cruiseTest+1<args.Length){
+            StartCoroutine(CruiseAudit(args[cruiseTest+1],Array.IndexOf(args,"-reloadjourney")>=0));return;
+        }
+        int concourse=Array.IndexOf(args,"-concourse");
+        if(concourse>=0&&concourse+1<args.Length){StartCoroutine(ConcourseRun(args[concourse+1]));return;}
+        int halo=Array.IndexOf(args,"-halo");
+        if(halo>=0&&halo+1<args.Length){StartCoroutine(HaloRun(args[halo+1]));return;}
         int parkBench=Array.IndexOf(args,"-parkbench");
         if(parkBench>=0&&parkBench+1<args.Length){StartCoroutine(ParkBench(args[parkBench+1],Array.IndexOf(args,"-parkprobe")>=0));return;}
         int localTest=Array.IndexOf(args,"-localtest");
@@ -118,7 +127,10 @@ public partial class Chengdu {
         if(endurance>=0&&endurance+1<args.Length&&int.TryParse(args[endurance+1],out int seconds)){StartCoroutine(Endurance(Mathf.Clamp(seconds,30,3600)));return;}
         if(test>=0&&test+1<args.Length){StartCoroutine(Audit(args[test+1]));return;}
         // All automated runs above start directly with the gameplay HUD.
+        interactiveAudio=!Application.isBatchMode;
+        SetOutput(interactiveAudio&&Application.isFocused);
         openingVisible=!Application.isBatchMode;
+        OpenProgress();
     }
     void Quality(int q){
         // The low presets omit planar captures. Keep the studio glass satin
@@ -150,6 +162,7 @@ public partial class Chengdu {
         if(InLocal)SplitShadows();
     }
     void Switch(int m){
+        StopContacts();
         if(m==mode&&s!=null){menu=0;return;}
         if(s!=null)s.root.gameObject.SetActive(false);
         mode=m;menu=0;
@@ -158,9 +171,10 @@ public partial class Chengdu {
         Spawn();Stream(s.p,true);LightPreset();Sync();
     }
     void ResetCar(int index){
+        StopContacts();
         s.fruit=new Errand();
         s.passNodes=0;s.passTimer=0;s.queuedBehind=null;s.held=s.queueTime=s.pilotRemainder=s.pilotAcceleration=0;s.turns=new TurnCircuit();
-        s.damage.Release();s.damage=new Damage();s.guidance=new Guidance();s.pin=null;s.landmark=-1;
+        s.cruise=null;s.damage.Release();s.damage=new Damage();s.guidance=new Guidance();s.pin=null;s.landmark=-1;
         s.chassis=new Chassis();s.car=index;s.speed=s.steer=s.spin=s.rail=s.work=s.load=0;s.view=0;
         s.backing=s.beacon=s.doors=s.pilot=s.parked=false;s.route.Clear();s.destination=-1;
         s.basement=index==0&&!park;
@@ -307,14 +321,17 @@ public partial class Chengdu {
     void Navigate(int dest,List<Vector3> markedPath=null,bool automatic=true){
         var p=Flat(s.p);
         bool exit=ExitingCourt(p);
-        int stop=dest>=0?dest:(p-Places[1]).magnitude>110?1:2;
         var path=markedPath==null?null:new List<Vector3>(markedPath);
-        if(!park&&path==null&&!(exit&&dest==0)){
-            path=Path(exit?GateNode:Nearest(p),Nearest(dest>0?ParkingTarget(stop):Places[stop]));
-            if((path[path.Count-1]-Places[stop]).magnitude>600){
+        if(!park&&dest<0){
+            path=CruisePath(exit);
+            if(path==null){StopCruise();return;}
+        }else if(!park&&path==null&&!(exit&&dest==0)){
+            path=Path(exit?GateNode:Nearest(p),Nearest(dest>0?ParkingTarget(dest):Places[dest]));
+            if((path[path.Count-1]-Places[dest]).magnitude>600){
                 mapStatus="当前路网未连通，请选择其他地点";Tell(mapStatus);return;
             }
         }
+        if(dest>=0||park)s.cruise=null;
         s.guidance.anchor=p;s.guidance.end=path==null?GateNode:path[path.Count-1];
         s.guidance.offCourse=s.guidance.retry=0;s.guidance.CancelAction();s.guidance.progress=p;
         mapDirty=true;lastMapCount=-1;
@@ -344,8 +361,12 @@ public partial class Chengdu {
             if(p.x>-22)s.route.Add(XZ(-22,2));
             if(p.x>-72)s.route.Add(XZ(-72,2));
         }
-        int start=s.route.Count;
-        for(int i=0;i<path.Count;i++){
+        AddRoadPath(path,dest,0);
+        Tell(dest<0?"自动巡游":StopName(dest)+(automatic?"  ·  自动驾驶":"  ·  手动导航"));
+    }
+    void AddRoadPath(List<Vector3> path,int dest,int skip){
+        int start=s.route.Count-skip;
+        for(int i=skip;i<path.Count;i++){
             var pt=path[i];var offset=Vector3.zero;
             if(i>0)offset+=lane.GetValueOrDefault((path[i-1],pt));
             if(i+1<path.Count)offset+=lane.GetValueOrDefault((pt,path[i+1]));
@@ -388,7 +409,6 @@ public partial class Chengdu {
                 s.route.Insert(i,Vector3.Lerp(Vector3.Lerp(a,c,t),Vector3.Lerp(c,b,t),t));
             }
         }
-        Tell(dest<0?"自动巡游":StopName(dest)+(automatic?"  ·  自动驾驶":"  ·  手动导航"));
     }
     void ParkHome(){
         s.route.Add(XZ(16,-1.9f));
@@ -412,6 +432,7 @@ public partial class Chengdu {
     bool photoClean;
     bool BeginPhoto(){
         if(s.car!=0||walking||garage||Mathf.Abs(s.speed)>.1f)return false;
+        StopContacts();siren.volume=0;
         photoClean=hideHud;photoSky=s.sky;SetPhoto(0);return true;
     }
     void SetPhoto(int i){
@@ -462,6 +483,14 @@ public partial class Chengdu {
         // Let the same input reach the normal driving and menu handlers below.
         if(openingVisible && Input.anyKeyDown)openingVisible=false;
         if(enduranceActive||tripTesting)return;
+        if(progressFile!=null&&Time.realtimeSinceStartup>=saveAt){
+            saveAt=Time.realtimeSinceStartup+15;SaveProgress();
+        }
+        if(StationRiding){
+            if(Input.GetKeyDown(KeyCode.Escape)){menu=menu==0?4:0;WalkCursor();}
+            if(Input.GetKeyDown(KeyCode.P))hideHud=!hideHud;
+            return;
+        }
         if(PlayInput())return;
         if(menu==0&&photoAngle<0)StreetLife(Time.deltaTime);
         if(photoAngle>=0){PhotoInput();return;}
@@ -470,7 +499,7 @@ public partial class Chengdu {
             if(!BeginPhoto())Tell("请将 SUV 停稳在室外空地");
             return;
         }
-        if(!train&&!park&&(menu==0||menu==5)&&
+        if(!InsideMetro&&!train&&!park&&(menu==0||menu==5)&&
            (Input.GetKeyDown(KeyCode.Y)||Input.GetKeyDown(KeyCode.M))){
             if(menu==5)CloseChart();else ShowRoute();
             return;
@@ -535,6 +564,12 @@ public partial class Chengdu {
         gate.localRotation=Quaternion.Euler(s.gate,0,0);
         if(walking){s.turns.Advance(dt,0,0);IndicatorLights();WalkTick(dt);Traffic(dt);UpdateSignal();return;}
         float previousYaw=s.yaw;
+        if(waitingForScene){
+            if(!park)Traffic(dt);
+            UpdateSignal();
+            waitingForScene=openingVisible;
+            return;
+        }
         if(train)TickRail(dt);
         else {Drive(dt);ManualGuide(dt);}
         if(s.car==0){
@@ -553,12 +588,13 @@ public partial class Chengdu {
         if(TickWreck(dt)||RecoveryStep(dt))return;
         if(s.pilot){
             RefreshRoad();
-            if(!garage&&!park&&currentRoad!=null)max=Mathf.Min(max,speedLimit/3.6f);
+            if(!garage&&!park)max=Mathf.Min(max,speedLimit/3.6f);
             if(s.parked){s.speed=0;if(s.car==0)s.chassis.Pilot(s,dt,0);return;}
             if(s.route.Count==0){
-                if(s.destination<0)Navigate(-1);
+                if(s.destination<0){if(park)Navigate(-1);else StopCruise();}
                 else{s.parked=true;s.speed=0;Tell("已停入车位");}return;
             }
+            if(s.destination<0&&!park)ContinueCruise();
             if(s.clock>=s.passTimer){s.passTimer=s.clock+.45f;PlanPass(pos,currentRoad);}
             if(s.held>0)RecoverPilot(pos);
             PilotStep(ref pos,dt,initial,max,out reached);
@@ -643,11 +679,11 @@ public partial class Chengdu {
     void LateUpdate(){
         if(lobby)return;
         UpdateSea();
-        if(InLocal){LocalViews();return;}
-        if(flying){DroneView();return;}
+        if(InLocal){LocalViews();RingLight(players[0].At);return;}
+        if(flying){DroneView();RingLight(cam.transform.position);return;}
         if(enduranceActive)traceLate=Time.realtimeSinceStartupAsDouble;
         if(cabinDirty)Sync();
-        CameraPose();UpdateGrocer();LobbyLighting();TwinLights(cam.transform.position);WaterfrontView();RearCamera();DrawTrees();DrawVehicleShadows();
+        CameraPose();UpdateGrocer();LobbyLighting();TwinLights(cam.transform.position);RingLight(cam.transform.position);WaterfrontView();RearCamera();DrawTrees();DrawVehicleShadows();
         if(menu==0&&palette.TryGetValue("427981",out var lake))
             lake.SetTextureOffset("_BaseColorMap",new Vector2(.021f,.007f)*s.clock);
     }

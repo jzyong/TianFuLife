@@ -5,12 +5,12 @@ public partial class Chengdu {
     // The committed endpoint is independent of the editable map pin.
     sealed class Guidance {
         public Vector3 anchor, end;
-        public float gridlock, offCourse, retry, stalled, contactUntil, escapeUntil;
+        public float stationary,gridlock, offCourse, retry, stalled, contactUntil, escapeUntil;
         public int attempts,passSign=1;
         public bool reversing;
         public Vector3 escape, progress;
         public void CancelAction(){
-            reversing=false; gridlock=stalled=escapeUntil=0; attempts=0;
+            reversing=false; stationary=gridlock=stalled=escapeUntil=0; attempts=0;
         }
     }
     void TakeWheel(){
@@ -30,7 +30,8 @@ public partial class Chengdu {
         lastMapCount=-1;
     }
     bool ResumeGuidance(){
-        if(s.destination<0||s.route.Count==0){Navigate(-1);return s.pilot;}
+        if(s.destination<0||s.parked){Navigate(-1);return s.pilot;}
+        if(s.route.Count==0)return Replan(true);
         if(s.guidance.offCourse>.3f&&!Replan(false))return false;
         s.pilot=true;s.parked=false;s.pilotAcceleration=s.pilotRemainder=0;
         s.backing=(garage&&s.route[0].z<2&&s.p.z>2&&s.p.x>18)||

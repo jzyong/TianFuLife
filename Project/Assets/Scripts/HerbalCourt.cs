@@ -73,6 +73,13 @@ public partial class Chengdu {
                     Panel(b,"243542pane",mx,1.74f,.47f,rightEdge-left,2.95f);
                     Panel(trim,"93836d",mx,1.74f,.49f,.065f,2.95f);
                 }
+                if(balcony){
+                    for(int sign=-1;sign<=1;sign+=2){
+                        float jamb=x+step*.48f*sign;
+                        Relief("76695f",jamb,(height+3.8f)*.5f,.59f,.146f,height-3.8f,1.11f);
+                        Panel(trim,"cbbba3",jamb,(height+3.8f)*.5f,1.15f,.081f,height-3.8f);
+                    }
+                }
                 if(services)Relief("76695f",x,(height+4)*.5f,.14f,step-.25f,height-4,.4f);
                 for(int floor=1;floor<levels;floor++){
                     float y=3.83f+(floor-1)*3.25f;
@@ -104,6 +111,13 @@ public partial class Chengdu {
                             Panel(trim,"93836d",x+sign*w*.465f,centre,.145f,.064f,h);
                         Domestic(trim,site+q*P(x,y,offset),yaw,w,v,floor);
                     }else Relief("354951pane",x,y+.61f,1.07f,w,.84f,.105f);
+                    // Alternate open and enclosed loggias independently of the light pattern.
+                    if((floor*7+j*11+side+v)%5<2){
+                        Panel(b,"6290a1shopglass",x,y+2.08f,1.053f,w,1.96f);
+                        Panel(b,"343e43",x,y+2.84f,1.097f,w,.078f);
+                        for(int bar=-1;bar<=1;bar++)
+                            Panel(trim,"343e43",x+bar*w*.25f,y+2.089f,1.095f,.054f,1.98f);
+                    }
                     Relief("343e43",x,y+1.096f,1.08f,w+.1f,.08f,.116f);
                     for(int k=-2;k<=2;k++)Panel(trim,"93836d",x+w*k*.246f,y+.61f,1.138f,.043f,.95f);
                     if(floor>10&&v<3&&v%3!=0){

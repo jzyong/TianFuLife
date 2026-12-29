@@ -17,13 +17,21 @@ public partial class Chengdu {
         }
         CollisionAudio();
         engine=Voice("Idle",false);siren=Voice("Alert",true);
+        // The normal interactive path opts in after all replay entry points.
+        SetOutput(false);
+    }
+    bool interactiveAudio;
+    void SetOutput(bool active){
+        if(!engine)return;
+        engine.mute=siren.mute=impacts.mute=scrapeSource.mute=!active;
+        if(!active)StopContacts();
     }
     void Sound(){
         float speed=Mathf.Abs(s.speed);
-        scrapeSource.volume=Mathf.MoveTowards(scrapeSource.volume,menu==0&&s.clock<scrapeUntil?.38f:0,Time.unscaledDeltaTime*4);
-        scrapeSource.pitch=.65f+Mathf.Min(speed,34)*.03f;
+        if(scrapeSource.isPlaying&&(walking||menu!=0||s.parked||speed<.35f))scrapeSource.Stop();
         engine.pitch=train?.5f+speed*.03f:Mathf.Lerp(engine.pitch,s.car==0?.54f+s.chassis.rpm*.00039f:.8f+Mathf.Repeat(speed,10)*.106f+Mathf.Abs(throttle)*.4f,Time.deltaTime*5);
-        engine.volume=walking||menu!=0?0:Mathf.Min(.24f,.092f+speed*.013f);
-        siren.volume=menu==0&&s.beacon&&s.car>=9&&s.car<=11?.075f:0;
+        float motor=walking||menu!=0||s.parked?0:Mathf.Min(.19f,.044f+speed*.011f);
+        engine.volume=Mathf.MoveTowards(engine.volume,motor,Time.unscaledDeltaTime*1.75f);
+        siren.volume=menu==0&&!walking&&s.beacon&&s.car>=9&&s.car<=11?.075f:0;
     }
 }

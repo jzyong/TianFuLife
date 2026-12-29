@@ -45,6 +45,11 @@ public partial class Chengdu {
         var track=new Material(Mat("414650")){name="aa5947track"};
         track.SetColor("_BaseColor",ColorOf("e77559"));track.SetFloat("_NormalScale",.24f);
         palette.Add(track.name,track);
+        foreach(var wood in new[]{"c39771wood","e4bc94wood","d5ac84wood"}){
+            var board=Mat(wood);
+            board.SetFloat("_Smoothness",.38f);
+            board.SetFloat("_NormalScale",.07f);
+        }
         var water=Mat("427981");
         const int n=256;
         var tex=new Texture2D(n,n,TextureFormat.RGBA32,true,true){
@@ -163,17 +168,33 @@ public partial class Chengdu {
             }
         }
     }
-    void Wuchazi(Batch batch,Span[] deck,bool lower){
+    IEnumerable<int> Wuchazi(Batch batch,Span[] deck,bool lower){
         // Variable box girder with folded edges, continuous cap and reveal.
         for(int i=1;i<deck.Length;i++){
             var a=deck[i-1];var b=deck[i];
+            if(i%16==0)yield return 0;
             float distance=a.station;
             var trim=batch.Trim(a.p);
             float da=GirderDepth(a.station,lower),db=GirderDepth(b.station,lower);
             void Course(Batch g,string c,float x1,float y1,float x2,float y2,float z1,float h1,float z2,float h2){
                 g.Face(c,a.At(x1,y1),b.At(z1,h1),b.At(z2,h2),a.At(x2,y2));
             }
-            Course(batch,lower?"ad8669Deck":"aa5947track",-a.width,0,a.width,0,-b.width,0,b.width,0);
+            if(lower){
+                // Use the deck stations for board lengths. Follow both edges through the flared seating bay.
+                int boards=Mathf.Max(1,Mathf.RoundToInt((b.station-distance)/.2f));
+                var l=a.At(-a.width,0);var r=a.At(a.width,0);
+                for(int k=1;k<=boards;k++){
+                    float t=k/(float)boards;
+                    var nextL=Vector3.Lerp(a.At(-a.width,0),b.At(-b.width,0),t);
+                    var nextR=Vector3.Lerp(a.At(a.width,0),b.At(b.width,0),t);
+                    int variation=(k*7+i*11)%9;
+                    string tone=variation<2?"c39771wood":variation<5?"e4bc94wood":"d5ac84wood";
+                    batch.BoardFace(tone,l,nextL,nextR,r,i*11+k);
+                    var up=Vector3.up*.004f;
+                    trim.Face("614635",l+up,Vector3.Lerp(l,nextL,.045f)+up,Vector3.Lerp(r,nextR,.045f)+up,r+up);
+                    l=nextL;r=nextR;
+                }
+            }else Course(batch,"aa5947track",-a.width,0,a.width,0,-b.width,0,b.width,0);
             Course(batch,"87939d",a.width*.64f,-da,-a.width*.64f,-da,b.width*.64f,-db,-b.width*.64f,-db);
             for(int side=-1;side<=1;side+=2){
                 float x=side*a.width,z=side*b.width;
@@ -190,6 +211,21 @@ public partial class Chengdu {
                 if(side==1)Course(batch,"c6ced2",x-.15f,-.41f,x*.64f,-da,z-.15f,-.41f,z*.64f,-db);
                 else Course(batch,"c6ced2",x*.64f,-da,x+.15f,-.41f,z*.64f,-db,z+.15f,-.41f);
                 if((!lower&&side<0&&Mathf.Abs(distance-splitAt)<5.8f)||(lower&&distance<4.8f))continue;
+                if(!lower){
+                    Edge(batch,"eddbac",.62f,.009f,.705f,.009f);
+                    if(i%6==0)trim.Box(bridgeWhite,a.At(x-side*.318f,.031f),P(.088f,.035f,.2f),Yaw(b.p-a.p));
+                }
+                // A longitudinal reveal under the fascia and transverse stiffeners on the taper.
+                Edge(batch,"4d6170",.07f,-.316f,.091f,-.356f);
+                if(i%3==0){
+                    var heel=a.At(x*.64f,-da);
+                    var lip=a.At(x-side*.15f,-.41f);
+                    var drop=Vector3.down*.077f;
+                    trim.Face("87939d",heel,lip,lip+drop,heel+drop);
+                    trim.Face("adb6bf",heel+drop,lip+drop,lip,heel);
+                    var depth=Right(a.right)*.082f;
+                    trim.Face("697b80",heel+drop,lip+drop,lip+drop+depth,heel+drop+depth);
+                }
                 Edge(batch,"eceee8",.23f,.012f,.23f,.22f);
                 Edge(batch,"ccd5d4",.23f,.22f,.02f,.22f);
                 Edge(batch,"8998a2",.02f,.22f,.02f,.012f);
@@ -240,13 +276,6 @@ public partial class Chengdu {
                     }
                 }
                 Course(batch,"8c745f",a.width-.38f,TerraceRise*4,a.width-.38f,0,b.width-.38f,TerraceRise*4,b.width-.38f,0);
-            }
-            if(lower){
-                for(int k=0;k<6;k++){
-                    float t=k/6f,u=t+.005f;
-                    Vector3 At(float k,int sign)=>Vector3.Lerp(a.At((a.width-.27f)*sign,.012f),b.At((b.width-.27f)*sign,.012f),k);
-                    trim.Face("5a4031",At(t,-1),At(u,-1),At(u,1),At(t,1));
-                }
             }
             if(lower&&i%2==0){
                 var lip=a.p+a.right*(a.width-.48f);

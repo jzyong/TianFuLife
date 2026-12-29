@@ -5,10 +5,11 @@ public partial class Chengdu {
     static bool ManagedApproach(Vector3 p)=>(p-Junction).sqrMagnitude<215*215||(p-Interchange).sqrMagnitude<215*215;
     // Speeds in m/s. Look through short map edges rather than braking at each node.
     float RouteSpeed(Vector3 pos,Vector3 direction,float cap,float dt){
-        float target=Mathf.Min(cap,s.backing?2:14*(1-.65f*s.damage.loss));
+        float target=Mathf.Min(cap,s.backing?2:cap*(1-.65f*s.damage.loss));
+        float horizon=Mathf.Max(63,s.speed*s.speed/4.6f+Mathf.Abs(s.speed)*.6f+8);
         Vector3 from=pos,previous=direction;
         float distance=0;
-        for(int i=0;i<s.route.Count&&distance<63;i++){
+        for(int i=0;i<s.route.Count&&distance<horizon;i++){
             Vector3 edge=s.route[i]-from;
             float length=edge.magnitude;
             bool stop=i==s.route.Count-1||s.backing;
@@ -20,6 +21,12 @@ public partial class Chengdu {
                         // Approximate radius from the local chord and turn angle.
                         // Cap the chord on long, sharp, unrounded graph joins.
                         float span=Mathf.Clamp(length,ManagedApproach(from)?1.65f:.55f,6);
+                        // Small map kinks on a straight are not tight bends.
+                        // Use a longer support chord, limited to gentle joins.
+                        if(dot>.99f&&i+1<s.route.Count){
+                            float next=Vector3.Dot((s.route[i+1]-s.route[i]).normalized,previous);
+                            if(next>.99f)span=Mathf.Max(span,18);
+                        }
                         float radius=span/Mathf.Sqrt(2*(1-dot));
                         float corner=dot<-.3f?1.35f:Mathf.Sqrt((Wet?2.1f:2.85f)*radius);
                         target=Mathf.Min(target,Mathf.Sqrt(corner*corner+4.6f*distance));
@@ -34,7 +41,7 @@ public partial class Chengdu {
             from=s.route[i];
         }
         if(park||garage||s.backing){s.queueTime=0;s.queuedBehind=null;return target;}
-        target=ApproachSpeed(pos,direction,target);
+        target=ApproachSpeed(pos,direction,target,s.speed);
         // Same-lane following. A crossing car is handled by the junction reservation
         // and swept contact test, not mistaken for a slow lead vehicle.
         float unimpeded=target,nearest=float.PositiveInfinity;
@@ -43,7 +50,7 @@ public partial class Chengdu {
             if(a.cachedPosition.y<0||Vector3.Dot(a.cachedForward,direction)<LaneAlignment)continue;
             var delta=Flat(a.cachedPosition)-pos;
             float ahead=Vector3.Dot(delta,direction);
-            if(ahead<0||ahead>48||Mathf.Abs(Vector3.Dot(delta,Right(direction)))>1.96f)continue;
+            if(ahead<0||ahead>horizon||Mathf.Abs(Vector3.Dot(delta,Right(direction)))>1.96f)continue;
             float gap=Mathf.Max(0,ahead-(s.car==0?3.96f:4.81f)-HalfLength(a.kind));
             float lead=Mathf.Max(0,a.actual);
             if(lead<.12f&&gap<1.35f&&ahead<nearest){waiting=a;nearest=ahead;}
@@ -53,7 +60,7 @@ public partial class Chengdu {
         // graph edge. Only request a pull-over after both vehicles have stopped.
         if(waiting!=s.queuedBehind){s.queuedBehind=waiting;s.queueTime=0;}
         bool queue=waiting!=null&&Mathf.Abs(s.speed)<.2f&&unimpeded>.3f;
-        if(queue&&(pos-Junction).sqrMagnitude<65*65){
+        if(queue){
             queue=ApproachSpeed(pos,direction,14)>=14&&ApproachSpeed(waiting.cachedPosition,waiting.cachedForward,14)>=14;
         }
         s.queueTime=queue?s.queueTime+dt:0;

@@ -230,10 +230,29 @@ public partial class Chengdu {
         readonly List<Vector4> tangents=new List<Vector4>();
         // Only the streaming builder is reused. Bake uploads independent buffers.
         readonly Stack<List<int>> freeIndices=new Stack<List<int>>();
+        // Reuse only direct children of the single streaming builder. Do not
+        // retain abnormally large bridges or recursively pin a neighbourhood.
+        Stack<Batch> scratch;
+        Batch TakeGroup()=>scratch!=null&&scratch.Count>0?scratch.Pop():new Batch();
+        void ReturnGroups(Dictionary<Vector2Int,Batch> groups){
+            if(groups==null)return;
+            foreach(var child in groups.Values){
+                if(scratch.Count>=18)break;
+                if(child.verts.Capacity>16384||child.sections!=null||child.fronts!=null||child.trims!=null)continue;
+                child.ClearBuffers();
+                scratch.Push(child);
+            }
+            groups.Clear();
+        }
         public void Rewind(){
+            scratch??=new Stack<Batch>(18);
+            ReturnGroups(trims);ReturnGroups(fronts);ReturnGroups(sections);
+            ClearBuffers();
+        }
+        void ClearBuffers(){
             verts.Clear();normals.Clear();tangents.Clear();uv.Clear();trees.Clear();
             foreach(var indices in faces.Values){indices.Clear();freeIndices.Push(indices);}
-            faces.Clear();trims?.Clear();fronts?.Clear();sections?.Clear();
+            faces.Clear();
         }
         void Surface(Vector3 p,int axis,float size){
             var tex=axis==1?new Vector2(p.x,p.z):axis==2?new Vector2(p.x,p.y):new Vector2(p.z,p.y);
@@ -255,6 +274,33 @@ public partial class Chengdu {
             float size=c=="c5bca9stone"?0:c=="728459"?17:c=="414650"?9:5;
             Surface(a,axis,size);Surface(b,axis,size);Surface(d,axis,size);Surface(e,axis,size);
             f.Add(i);f.Add(i+1);f.Add(i+2);f.Add(i+2);f.Add(i+3);f.Add(i);
+        }
+        public void Ribbon(string id,Vector3 a,Vector3 b,Vector3 d,Vector3 e,int panel,float low,float high){
+            int start=verts.Count;
+            Face(id,a,b,d,e);
+            // Give each quadrant its own strip, with a wrapped border
+            // for bilinear filtering at the four joins.
+            const int span=RingCount/4;
+            int strip=panel/span;
+            float u=.004f+.992f*(panel%span)/span,v=u+.992f/span;
+            low=(strip+low)*.25f;high=(strip+high)*.25f;
+            uv[start]=new Vector2(u,low);uv[start+1]=new Vector2(v,low);
+            uv[start+2]=new Vector2(v,high);uv[start+3]=new Vector2(u,high);
+            var t=(b-a).normalized;
+            float hand=Vector3.Dot(Vector3.Cross(normals[start],t),e-a)<0?-1:1;
+            for(int j=0;j<4;j++)tangents[start+j]=new Vector4(t.x,t.y,t.z,hand);
+        }
+        public void BoardFace(string id,Vector3 l,Vector3 nextL,Vector3 nextR,Vector3 r,int index){
+            int start=verts.Count;
+            Face(id,l,nextL,nextR,r);
+            float run=Vector3.Distance(l,r)*.33f;
+            float cut=Vector3.Distance((l+r)*.5f,(nextL+nextR)*.5f)*.68f;
+            var origin=new Vector2(Mathf.Repeat(index*.618034f,1),Mathf.Repeat(index*.414214f,1));
+            uv[start]=origin;uv[start+1]=origin+Vector2.up*cut;
+            uv[start+2]=origin+new Vector2(run,cut);uv[start+3]=origin+Vector2.right*run;
+            var axis=(r-l).normalized;
+            float sign=Vector3.Dot(Vector3.Cross(normals[start],axis),nextL-l)>0?1:-1;
+            for(int j=0;j<4;j++)tangents[start+j]=new Vector4(axis.x,axis.y,axis.z,sign);
         }
         // Only used on small closed organic meshes. Match the duplicated
         // vertices at ring seams without welding material boundaries.
@@ -378,44 +424,53 @@ public partial class Chengdu {
         public Batch Section(Vector3 p){
             sections??=new();
             var cell=new Vector2Int(Mathf.FloorToInt(p.x/136),Mathf.FloorToInt(p.z/136));
-            if(!sections.TryGetValue(cell,out var group))sections[cell]=group=new Batch();
+            if(!sections.TryGetValue(cell,out var group))sections[cell]=group=TakeGroup();
             return group;
         }
         Dictionary<Vector2Int,Batch> fronts;
         public Batch Front(Vector3 p){
             fronts??=new();
             var key=new Vector2Int(Mathf.FloorToInt(p.x/110),Mathf.FloorToInt(p.z/110));
-            if(!fronts.TryGetValue(key,out var b))fronts[key]=b=new Batch();
+            if(!fronts.TryGetValue(key,out var b))fronts[key]=b=TakeGroup();
             return b;
         }
         Dictionary<Vector2Int,Batch> trims;
         public Batch Trim(Vector3 p){
             if(trims==null)trims=new Dictionary<Vector2Int,Batch>();
             var cell=new Vector2Int(Mathf.FloorToInt(p.x/95),Mathf.FloorToInt(p.z/95));
-            if(!trims.TryGetValue(cell,out var b))trims[cell]=b=new Batch();
+            if(!trims.TryGetValue(cell,out var b))trims[cell]=b=TakeGroup();
             return b;
         }
         public GameObject Bake(Chengdu sim,string key,Transform parent){
             var o=sim.Root(key,parent).gameObject;
-            if(sections!=null)foreach(var pair in sections)
+            foreach(var step in Upload(sim,key,o)){}
+            return o;
+        }
+        // Static buildings drain this immediately. A streamed cell can yield
+        // between separate mesh uploads without publishing an incomplete LOD.
+        public IEnumerable<int> Upload(Chengdu sim,string key,GameObject o){
+            if(sections!=null)foreach(var pair in sections){
                 pair.Value.Bake(sim,"Block "+pair.Key,o.transform);
+                yield return 0;
+            }
             if(fronts!=null)foreach(var pair in fronts){
                 var skin=pair.Value.Bake(sim,"SM_Wanan_Windows "+pair.Key,o.transform);
                 skin.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
+                yield return 0;
             }
             if(trims!=null)foreach(var pair in trims){
                 var section=pair.Value.Bake(sim,"Facade "+pair.Key,o.transform);
                 section.layer=DetailLayer;
                 section.GetComponent<MeshRenderer>().shadowCastingMode=ShadowCastingMode.Off;
+                yield return 0;
             }
-            var m=new Mesh{name=key,indexFormat=IndexFormat.UInt32};m.SetVertices(verts);m.SetNormals(normals);m.SetUVs(0,uv);m.SetTangents(tangents);
+            var m=new Mesh{name=key,indexFormat=verts.Count<65535?IndexFormat.UInt16:IndexFormat.UInt32};m.SetVertices(verts);m.SetNormals(normals);m.SetUVs(0,uv);m.SetTangents(tangents);
             m.subMeshCount=faces.Count;int i=0;
             var ms=new List<Material>();
             foreach(var item in faces){m.SetTriangles(item.Value,i++,false);ms.Add(sim.Mat(item.Key));}
             m.RecalculateBounds();m.UploadMeshData(key!="Saloon"&&System.Array.IndexOf(serviceNames,key)<0);o.AddComponent<MeshFilter>().sharedMesh=m;
             var renderer=o.AddComponent<MeshRenderer>();
             renderer.sharedMaterials=ms.ToArray();
-            return o;
         }
     }
 }

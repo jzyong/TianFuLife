@@ -25,11 +25,59 @@ public partial class Chengdu {
         Vector2 At(Vector3 v)=>new Vector2(w*.5f+(v.x-o.x)*scale,h*.5f+(v.z-o.z)*scale);
         Color32 path=ColorOf("a1d7c4"),deck=ColorOf("dcc4a1");
         void Line(Vector3 a,Vector3 b,Color32 c)=>Stroke(data,w,h,At(a),At(b),small?3:4,c);
+        if(Mathf.Abs(o.x-RingCentre.x)*scale<w*.5f+95*scale&&Mathf.Abs(o.z-RingCentre.z)*scale<h*.5f+95*scale&&scale>.12f){
+            Line(RingCentre+RingGateAxis(2)*75,RingCentre+RingGateAxis(2)*78,path);
+            Line(RingCentre+RingGateAxis(2)*78,CoffeePoint(4,0,4),path);
+            Line(CoffeePoint(4,0,4),CoffeePoint(0,0,1.85f),path);
+            for(int i=0;i<64;i++)Line(RingCentre+RingRay(i*4*RingArc)*50,RingCentre+RingRay((i+1)*4*RingArc)*50,deck);
+            if(scale>.8f)for(int k=0;k<4;k++){
+                if(k==2)continue;
+                var stair=spirals[k];
+                Line(stair.Landing(0,50),stair.Tread(0),deck);
+                for(int j=0;j<SpiralSteps;j+=3)Line(stair.Tread(j),stair.Tread(j+3),deck);
+            }
+            for(int i=0;i<4;i++)Line(RingCentre+RingGateAxis(i)*50,RingCentre+RingGateAxis(i)*(55+GateRun(i)),deck);
+        }
+        if(Mathf.Abs(o.x+3850)*scale<w*.5f+164*scale&&Mathf.Abs(o.z-10055)*scale<h*.5f+32*scale){
+            Line(RingCentre+RingGateAxis(1)*71,XZ(-3760,10056),path);
+            Line(XZ(-3760,10056),XZ(-3945,10052),path);
+            Line(XZ(-3945,10052),XZ(-3945,10071),path);
+            Line(XZ(-3930,10052),MallBench,deck);
+        }
         if(LeafActive){
             var steps=LeafPath;
             Color32 gold=ColorOf("f2bc70");
-            for(int j=1;j<steps.Length;j++)Line(steps[j-1],steps[j],gold);
-            var pinPoint=At(steps[^1]);
+            bool bridge=DeckLeg(out var coil,out int next,out _,out _,out int gate,out float arc);
+            var leafPin=steps[^1];
+            if(bridge&&coil.top>0){
+                var point=foot;
+                for(int j=next;j>=0;j--){
+                    var t=coil.Tread(j);Line(point,t,gold);point=t;
+                }
+                var end=coil.Landing(0,50);
+                Line(point,end,gold);
+                if(gardenGuide==3)leafPin=end;
+            }
+            bool mall=gardenGuide==4&&OnMallLink;
+            if(!bridge)for(int j=1;j<steps.Length;j++)Line(steps[j-1],steps[j],gold);
+            else if(gardenGuide!=3){
+                var tail=gate==2?coffeePath:ringBack;
+                for(int j=gate==2?tail.Length-3:1;j<tail.Length;j++)Line(tail[j-1],tail[j],gold);
+            }
+            if(mall||bridge&&gardenGuide!=3){
+                if(mall){
+                    for(int j=1;j<mallLink.Length;j++)Line(mallLink[j-1],mallLink[j],gold);
+                    arc=Mathf.PI;
+                }
+                int n=Mathf.CeilToInt(Mathf.Abs(arc)/.1f);
+                float angle=(2*gate+1)*Mathf.PI*.25f;
+                var last=RingCentre+RingRay(angle)*50;
+                for(int j=1;j<=n;j++){
+                    var point=RingCentre+RingRay(arc*j/n+angle)*50;
+                    Line(last,point,gold);last=point;
+                }
+            }
+            var pinPoint=At(leafPin);
             Stroke(data,w,h,pinPoint,pinPoint,small?11:17,Ink);
             Stroke(data,w,h,pinPoint,pinPoint,small?7:11,gold);
         }
@@ -137,6 +185,8 @@ public partial class Chengdu {
         var random=new System.Random(Mathf.RoundToInt(a.x*100));
         float R()=>(float)random.NextDouble();
         float len=Vector3.Distance(a,z);
+        if(!creek)for(float t=3.3f;t<len-1.1f;t+=8.7f)
+            FlowerDrift(trim,a+f*t+land*.39f+up*.05f,f,1.62f,true);
         b.Strip("728459",a-f*.04f,z+f*.04f,1.28f,.025f);
         void Rock(Vector3 p,float w,float h){
             float phase=R()*6;

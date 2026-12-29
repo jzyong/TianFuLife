@@ -68,9 +68,9 @@ public partial class Chengdu {
             }
             var point=closest[i];bool tall=point.style==0;
             lamp.transform.position=point.pos;
-            lamp.range=tall?18:point.style==3?14:10;
-            lamp.color=point.style>=4?new Color(1,.925f,.78f):point.style==1?new Color(.74f,.89f,1):tall?new Color(1,.84f,.62f):new Color(1,.57f,.26f);
-            lamp.intensity=point.style==5?6600:point.style==4?21900:tall?15700:point.style==3?4100:930;
+            lamp.range=point.style==6?5.8f:tall?18:point.style==3?14:10;
+            lamp.color=point.style==6?new Color(1,.68f,.38f):point.style>=4?new Color(1,.925f,.78f):point.style==1?new Color(.74f,.89f,1):tall?new Color(1,.84f,.62f):new Color(1,.57f,.26f);
+            lamp.intensity=point.style==6?2470:point.style==5?6600:point.style==4?21900:tall?15700:point.style==3?4100:930;
             lamp.enabled=true;
         }
     }
@@ -141,6 +141,7 @@ public partial class Chengdu {
             surface.SetColor("_EmissiveColor",night?color*power:Color.black);
         }
         Set(bridgeWhite,new Color(.68f,.83f,1),8400);
+        Set("bf4632Ring",new Color(1,.068f,.015f),2950);
         Set(bridgeAmber,new Color(1,.265f,.033f),6850);
         Set(lanternPaper,new Color(1,.105f,.02f),840);
         Set(bridgeBlue,new Color(.12f,.34f,1),1200);

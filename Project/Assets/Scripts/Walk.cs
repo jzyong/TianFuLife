@@ -124,6 +124,7 @@ public partial class Chengdu {
     Vector3 foot,inputStep;
     static Hull Foot(Vector3 p)=>new Hull(p,0,.265f,.265f);
     bool CanStand(Vector3 p,bool below){
+        if(InsideMetro&&below)return MetroClear(p);
         if(rooftop!=null)return RoofClear(p,false);
         if(park&&(Mathf.Abs(p.x-10000)>127||Mathf.Abs(p.z)>127))return false;
         if(!park&&(p.x< -5600||p.x>2350||p.z>13000||p.z< -11550))return false;
@@ -163,7 +164,8 @@ public partial class Chengdu {
         Cursor.visible=!locked;
     }
     void OnApplicationFocus(bool focus){
-        if(!walking||lobby||InLocal||flying)return;
+        SetOutput(interactiveAudio&&focus);
+        if(tripTesting||!walking||lobby||InLocal||flying)return;
         if(!focus){
             if(menu==OrchardMenu)LeaveStall();
             menu=4;inputStep=footVelocity=Vector3.zero;
@@ -186,13 +188,20 @@ public partial class Chengdu {
         WalkCursor();
         Spot(Input.GetKey(KeyCode.V)&&menu==0&&Application.isFocused,Input.mouseScrollDelta.y);
         if(menu!=0||!Application.isFocused){inputStep=Vector3.zero;return;}
-        if((solo.action||Input.GetKeyDown(KeyCode.E))&&!spotting){if(!ChangeSeaScreen()&&!ReadTale()&&!Browse()&&!TryLift()&&!riding&&!StartTour()&&!StartSlide()&&!TakeSeat())Board();return;}
+        if((solo.action||Input.GetKeyDown(KeyCode.E))&&!spotting){if(!CallStationLift()&&!UseConcourse()&&!BeginDrinks()&&!ChangeSeaScreen()&&!ReadTale()&&!Browse()&&!TryLift()&&!riding&&!StartTour()&&!StartSlide()&&!TakeSeat())Board();return;}
         if(Input.GetKeyDown(KeyCode.R)){
             EndPair();SelectCar(0);return;
         }
-        if(Input.GetKeyDown(KeyCode.L))ToggleTerrace();
-        if(Input.GetKeyDown(KeyCode.N))ToggleTerrace(true);
-        if(Input.GetKeyDown(KeyCode.F)&&!riding&&rooftop==null&&ridingLift==null)CycleGarden();
+        if(InsideMetro){
+            if(Input.GetKeyDown(KeyCode.M)||Input.GetKeyDown(KeyCode.Y)||solo.map)metroMap=!metroMap;
+            if(Input.GetKeyDown(KeyCode.J)||solo.extra)metroTarget=(metroTarget+1)%(LiftTarget+2);
+        }else{
+            if(Input.GetKeyDown(KeyCode.I)&&GinkgoBay()&&!seated&&seatProgress==0&&!spotting)CoffeeGuide();
+            if(Input.GetKeyDown(KeyCode.J)&&GinkgoBay()&&!seated&&seatProgress==0&&!spotting)RingGuide();
+            if(Input.GetKeyDown(KeyCode.L))ToggleTerrace();
+            if(Input.GetKeyDown(KeyCode.N))ToggleTerrace(true);
+            if(Input.GetKeyDown(KeyCode.F)&&!riding&&rooftop==null&&ridingLift==null)CycleGarden();
+        }
         if(solo.swap||Input.GetKeyDown(KeyCode.T))Dress(!walkKid);
         if(Input.GetKeyDown(KeyCode.B)&&ridingLift==null&&!touring&&!riding)ChangeFormation();
         if(Input.GetKeyDown(KeyCode.Q)&&ridingLift==null&&!eyes)shoulder=shoulder==0?1:shoulder==1?-1:0;
@@ -215,7 +224,8 @@ public partial class Chengdu {
         inputStep=Q(lookYaw)*Vector3.ClampMagnitude(move,1)*((Input.GetKey(KeyCode.LeftShift)||solo.run)?3.45f:1.68f)*(walkKid?.8f:1);
     }
     void WalkTick(float dt){
-        if(holdPortraitPose)return;
+        if(StationRiding){StationLiftStep(dt);return;}
+        if(holdPortraitPose||tray)return;
         StoryTick(dt);
         if(ridingLift!=null){LiftTick(dt);return;}
         if(touring){TourTick(dt);return;}
@@ -227,7 +237,9 @@ public partial class Chengdu {
         Vector3 start=foot;
         void Slide(Vector3 offset){
             var next=foot+offset;
+            if(InsideMetro){if(MetroClear(next))foot=next;return;}
             bool down=!park&&Lower(foot,next,footBelow);
+            if(!park&&!down&&RingStep(foot,ref next)){foot=next;footBelow=false;return;}
             if(!park&&!down&&next.z>7100&&next.z<7560){
                 if(DeckHeight(next,foot.y,out float height)){
                     next.y=height;foot=next;footBelow=false;return;
@@ -249,15 +261,19 @@ public partial class Chengdu {
         stride=Mathf.MoveTowards(stride,speed>.005f?Mathf.Min(1,.62f+speed*.135f):0,dt*8);
         jog=Mathf.MoveTowards(jog,Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.05f,3.23f,speed)),dt*4.5f);
         walkPhase=Mathf.Repeat(walkPhase+travel/(scale*Walker.StepLength(jog)*Mathf.Max(.5f,stride)),2);
+        if(travel<.0001f&&!eyes&&!spotting&&AtCoffee(foot))
+            walkYaw=Mathf.MoveTowardsAngle(walkYaw,Yaw(CoffeePoint(0,0,0)-foot),dt*315);
         avatar.Pose(foot,walkYaw,walkPhase,stride,s.clock,jog);
         float glance=Mathf.DeltaAngle(walkYaw,lookYaw);
         float engage=Mathf.InverseLerp(145,75,Mathf.Abs(glance))*Mathf.InverseLerp(1.7f,2.45f,footZoom);
         avatar.Glance(Mathf.Clamp(glance*.56f,-48,48)*engage,Mathf.Clamp((lookPitch-10)*.47f,-29,17)*engage,dt);
-        TraceStep();
+        if(!InsideMetro)TraceStep();
         if(walking&&buddy!=null)FollowLeader(dt,Flat(foot-start));
     }
     bool CameraObstacle(Vector3 p){
+        if(InsideMetro)return !MetroClear(p)||p.y>MetroFloor+3.24f||p.y<MetroFloor+.14f;
         if(rooftop!=null)return !RoofClear(p,true);
+        if(!footBelow&&NearRing(p)&&RingCamera(p))return true;
         if(!footBelow&&p.y>3.02f&&p.z> -86&&p.z<85&&Mathf.Abs(p.x)<108&&Landing(p)!=null)return true;
         var test=new Hull(p,0,.145f,.145f);
         if(!footBelow&&p.z>7100&&p.z<7560&&BridgeSurface(p,p.y,true,out _))return true;
@@ -298,8 +314,14 @@ public partial class Chengdu {
         buddy.Visible(!buddyOccluded);
     }
     void WalkCamera(){
-        if(!park)Stream(foot);
-        exposure.fixedExposure.value=Mathf.Lerp(Daylight,10.79f,Mathf.InverseLerp(-33,-19,foot.x)*(footBelow?1:0));
+        if(StationRiding){StationLiftCamera();return;}
+        if(InsideMetro)MetroLighting();
+        else if(!park){
+            Stream(foot);
+            if(!footBelow&&NearWanan(foot))ApproachConcourse();
+        }
+        exposure.fixedExposure.value=InsideMetro?MetroEV:Mathf.Lerp(Daylight,10.79f,Mathf.InverseLerp(-33,-19,foot.x)*(footBelow?1:0));
+        if(tray){CoffeeCamera();return;}
         Vector3 pivot=foot;
         if(riding&&walkKid)pivot=avatar.root.position-Vector3.up*(.87f*.735f);
         if(seatProgress>.58f){

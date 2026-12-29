@@ -15,23 +15,178 @@ public partial class Chengdu {
         Kiosk(0,0,4.72f),Kiosk(0,0,-.96f)
     };
     Vector3[] leafBack;
-    Vector3[] LeafPath=>gardenGuide==1?leafRoute:leafBack;
+    Vector3[] ringPath,ringBack;
+    Vector3[] mallLink,coffeePath,coffeeBack;
+    const int CoffeeOut=5,CoffeeHome=6;
+    bool ByStairCafe(){
+        var d=Flat(foot-RingCentre);var f=RingGateAxis(2);
+        return Vector3.Dot(d,f)>55.4f&&Vector3.Dot(d,f)<97&&Mathf.Abs(Vector3.Dot(d,Right(f)))<27;
+    }
+    void CoffeeGuide(){
+        if(Returning)ToggleReturn();
+        PrepareRingGuide();
+        gardenGuide=gardenGuide==CoffeeHome?0:gardenGuide==CoffeeOut||AtCoffee(foot)?CoffeeHome:CoffeeOut;
+        mapDirty=true;lastMapCount=-1;
+    }
+    bool OnMallLink=>foot.x< -3734&&foot.x> -4100&&foot.z>10036&&foot.z<10074&&
+        (foot.y<.18f||Flat(foot-RingCentre).sqrMagnitude>55.4f*55.4f);
+    void RingGuide(){
+        if(Returning)ToggleReturn();
+        PrepareRingGuide();
+        gardenGuide=gardenGuide==4||gardenGuide==CoffeeHome?0:
+            gardenGuide==CoffeeOut||ByStairCafe()?CoffeeHome:gardenGuide==3||OnMallLink?4:3;
+        mapDirty=true;lastMapCount=-1;
+    }
+    void PrepareRingGuide(){
+        if(ringPath==null){
+            // Continue along the south pavement past the reading room, then turn away
+            // from traffic for the toe of the southeast ramp.
+            var path=new List<Vector3>(leafRoute);
+            path.RemoveRange(10,2);
+            var f=RingGateAxis(3);
+            path.AddRange(new[]{XZ(-3469,10007.92f),XZ(-3473,10003.22f),XZ(-3494,10003.22f),
+                XZ(-3498,10006.99f),XZ(-3629,10001.46f),XZ(-3629,9948),RingCentre+f*87,RingCentre+f*50});
+            mallLink=new[]{XZ(-3945,10071),XZ(-3945,10052),XZ(-3834,10054),XZ(-3760,10056),
+                RingCentre+RingGateAxis(1)*73,RingCentre+RingGateAxis(1)*50};
+            ringPath=path.ToArray();ringBack=(Vector3[])ringPath.Clone();System.Array.Reverse(ringBack);
+            // Follow the southern quarter-circle. No straight diagonal over traffic.
+            for(int j=1;j<=16;j++)path.Add(RingCentre+RingRay((-8-j)*Mathf.PI/32)*50);
+            path.Add(RingCentre+RingGateAxis(2)*78);
+            path.Add(CoffeePoint(4,0,4));
+            path.Add(CoffeePoint(0,0,1.85f));
+            coffeePath=path.ToArray();path.Reverse();coffeeBack=path.ToArray();
+        }
+    }
+    Vector3[] LeafPath=>gardenGuide==CoffeeOut?coffeePath:gardenGuide==CoffeeHome?coffeeBack:gardenGuide==3?ringPath:gardenGuide==4?ringBack:gardenGuide==1?leafRoute:leafBack;
     bool LeafActive=>GinkgoBay()&&gardenGuide!=0&&!Returning;
+    // Only take ownership on the stair or directly below its upper landing.
+    // The bottom and upper landings project to the same map location.
+    bool CoilLeg(out Spiral stair,out int next,out Vector3 aim,out float left){
+        stair=default;next=-1;aim=Vector3.zero;left=0;
+        if(gardenGuide<3||!NearRing(foot))return false;
+        var delta=Flat(foot-RingCentre);
+        int k=RingGate(delta);
+        if(k==2||delta.sqrMagnitude<54.3f*54.3f)return false;
+        stair=spirals[k];
+        var v=Flat(foot-stair.centre);
+        if(v.sqrMagnitude>70)return false;
+        float z=Vector3.Dot(v,stair.outward),x=Vector3.Dot(v,stair.across);
+        if(x<0&&z<0){
+            if(foot.y>5.55f&&Mathf.Abs(x+CoilRadius)<CoilHalf){
+                aim=stair.Landing(0,50)-Flat(foot);
+                left=aim.magnitude;return true;
+            }
+            if(foot.y>.18f||Mathf.Abs(z+CoilRadius)>1.14f||x< -5)return false;
+            // Aim past the first riser before the landing waypoint is
+            // reached, otherwise its arrival tolerance can stall the arrow.
+            next=x<-.42f?SpiralSteps:SpiralSteps-2;
+        }else{
+            if(foot.y<.18f||Mathf.Abs(v.magnitude-CoilRadius)>CoilHalf)return false;
+            float angle=Mathf.Atan2(z,-x);
+            if(angle<0)angle+=Mathf.PI*2;
+            next=Mathf.Clamp(Mathf.FloorToInt(angle/CoilStep)-2,0,SpiralSteps-1);
+        }
+        aim=stair.Tread(next)-Flat(foot);
+        if(next==0&&aim.magnitude<.32f){
+            next=-1;aim=stair.Landing(0,50)-Flat(foot);
+        }
+        left=aim.magnitude+(next<0?0:next*CoilStep*CoilRadius+CoilStart-50);
+        return true;
+    }
+    static float AngleToGate(Vector3 delta,int gate)=>
+        Mathf.DeltaAngle(gate*90+45,Mathf.Atan2(delta.z,delta.x)*Mathf.Rad2Deg)*Mathf.Deg2Rad;
+    float PastRing(){
+        var path=gardenGuide==CoffeeOut?coffeePath:ringBack;
+        float remain=0;
+        for(int j=gardenGuide==CoffeeOut?path.Length-3:1;j<path.Length;j++)
+            remain+=Flat(path[j]-path[j-1]).magnitude;
+        return remain;
+    }
+    bool DeckLeg(out Spiral stair,out int next,out Vector3 aim,out float left,out int gate,out float turn){
+        bool climb=CoilLeg(out stair,out next,out aim,out left);
+        gate=gardenGuide==CoffeeOut?2:3;turn=0;
+        if(!climb)stair=default;
+        if(gardenGuide==3)return climb;
+        if(gardenGuide<3)return false;
+        var p=Flat(foot-RingCentre);
+        if(!climb&&(foot.y<5.5f||p.sqrMagnitude>54.56f*54.56f))return false;
+        turn=AngleToGate(climb?stair.outward:p,gate);
+        if(!climb){
+            if(Mathf.Abs(turn)<.024f)return false;
+            aim=RingCentre+RingRay((gate*2+1)*Mathf.PI*.25f+Mathf.MoveTowards(turn,0,.136f))*50-Flat(foot);
+        }
+        left+=50*Mathf.Abs(turn)+PastRing();
+        return true;
+    }
     float LeafDistance(out Vector3 towards,out string label){
+        if(DeckLeg(out var stair,out _,out towards,out float remainingLeg,out int gate,out _)){
+            label=stair.top>0?"沿旋梯上桥":gate==2?"沿环廊到西南口":"沿环廊到东南口";
+            return remainingLeg;
+        }
+        if(gardenGuide==CoffeeOut||gardenGuide==CoffeeHome){
+            bool toCafe=gardenGuide==CoffeeOut;
+            float distance=PathDistance(LeafPath,out towards,out int step,out float off);
+            int segment=toCafe?step:LeafPath.Length-step;
+            label=off>5?"回到步道":segment==4||segment==12?"过街，留意来车":
+                segment==ringPath.Length-1?(toCafe?"沿东南坡道上桥":"从东南口下桥"):
+                segment<ringPath.Length?(toCafe?"沿交子大道向西":"返回金融城车位"):
+                segment<=ringPath.Length+15?(toCafe?"沿环廊到西南口":"沿环廊到东南口"):
+                segment==ringPath.Length+16?(toCafe?"沿大台阶下桥":"沿大台阶上桥"):
+                toCafe?"到咖啡厅窗口":"到西南大台阶";
+            return distance;
+        }
+        if(gardenGuide>=3){
+            if(gardenGuide==3&&OnMallLink){
+                towards=Vector3.zero;label="悠方广场";return 0;
+            }
+            if(gardenGuide==3&&foot.y>5.5f&&Flat(foot-RingCentre).sqrMagnitude<54*54){
+                towards=Vector3.zero;label="环廊观景";return 0;
+            }
+            if(gardenGuide==4&&OnMallLink){
+                float remaining=PathDistance(mallLink,out towards,out int leg,out _)+50*Mathf.PI;
+                for(int j=1;j<ringBack.Length;j++)remaining+=Flat(ringBack[j]-ringBack[j-1]).magnitude;
+                label=leg==mallLink.Length-1?"从西北梯上桥":"沿悠方广场往西北梯";
+                return remaining;
+            }
+        }
         float length=PathDistance(LeafPath,out towards,out var next,out var gap);
+        if(gardenGuide>=3){
+            int i=gardenGuide==3?next:LeafPath.Length-next;
+            label=gap>5?"回到交子步道":i==4||i==12?"过街，留意来车":i==LeafPath.Length-1?
+                (gardenGuide==3?"沿东南坡道上桥":"从东南坡道下桥"):i>=15?"沿广场步道走":gardenGuide==3?"沿交子大道向西":"返回金融城车位";
+            return length;
+        }
         label=gap>5?"回到银杏步道":gardenGuide==1?
             next<=2?"从两车之间走出":next<=3?"去南侧斑马线":next==4?"留意来车，过街":next<=9?"沿银杏步道向西":"进书亭，到长椅前":
             next<=2?"走出书亭":next<=7?"沿银杏步道向东":next==8?"留意来车，过街":"回到停车位";
         return length;
     }
     void LeafCompass(){
-        if(Returning||seatProgress>0||Flat(foot-s.p).sqrMagnitude>270*270)return;
+        if(Returning||seatProgress>0||Flat(foot-s.p).sqrMagnitude>830*830)return;
         if(gardenGuide==0){
             if(foot.x> -3285)return;
-            RectFill(24,611,316,42,Ink);TextAt(39,617,"F   银杏书亭    /    U  切换叶色",16,Mint);
+            if(OnMallLink){
+                RectFill(24,611,385,42,Ink);
+                TextAt(39,617,"悠方广场    /    J  经交子之环返回车位",16,Mint);
+                return;
+            }
+            RectFill(24,611,512,42,Ink);TextAt(39,617,"F  银杏书亭    /    J  交子之环    /    I  咖啡厅    /    U  切换叶色",16,Mint,490);
             return;
         }
         float d=LeafDistance(out var dir,out string label);
+        if(gardenGuide==CoffeeOut||gardenGuide==CoffeeHome){
+            bool toCafe=gardenGuide==CoffeeOut;
+            bool here=toCafe?AtCoffee(foot):d<1.1f;
+            WalkCompass(dir,here,here?(toCafe?"E   调制饮品":"E   上车"):label+"    "+Mathf.CeilToInt(d)+" m",
+                toCafe?"西南咖啡厅    /    I 返回车位":"返回车位    /    I 关闭引导");
+            return;
+        }
+        if(gardenGuide>=3){
+            bool arrived=d<1.1f;
+            WalkCompass(dir,arrived,arrived?(gardenGuide==3?(OnMallLink?"西行至广场长椅":"交子之环   /   西北梯通往悠方"):"E   上车"):label+"    "+Mathf.RoundToInt(d)+" m",
+                gardenGuide==3?(OnMallLink?"悠方广场    /    J 返回车位":"I 去咖啡厅    /    J 返回车位"):"返回车位    /    J 关闭引导");
+            return;
+        }
         bool back=gardenGuide==2,done=d<1.1f;
         WalkCompass(dir,done,done?(back?"E   上车":"银杏书亭   /   长椅旁按 E"):label+"    "+Mathf.RoundToInt(d)+" m",
             back?"返回车位    /    F 关闭引导":"银杏书亭    /    F 切到回车路线");

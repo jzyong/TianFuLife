@@ -38,6 +38,7 @@ open "$DRIVE_BUILD_ROOT/TianfuLife.app"
 - `plan --files` 只给建议。把本次任务涉及的路径传给 `verify --files` 自动选择范围。跨系统改动可用 `--checks` 显式指定完整集合，它会替代自动选择。没有指定文件或用例的 verify 默认执行 driveplus。
 - L1 的 `compile` 刷新并等待编译、重载完成，读取增量 Console 和 Editor.log。L2 的 `play` 包含 L1，在主工程进入 Play Mode，记录 opening.png、game.png 和帧数，并退出本轮试玩。检查截图内容及交互仍需结合实际任务，不能只看退出码。
 - L3 的 `verify` 包含编辑器验证和独立构建。仅需测试磁盘快照时使用 `build`，它不操作主编辑器。构建在 `.cache/unity-automation/work/` 进行，首次 HDRP 导入和着色器编译较慢。后续保留独立 Library，单向同步 Project 下的 Assets、Packages、ProjectSettings 及仓库 Tools，包含已保存的未提交改动。不要在副本中开发或用 Unity Hub 打开它。
+- 万安站用 `--checks concourse roam driveplus`。concourse 从万安停车位步行到 D 口，验证站厅内两人跟随、换人、位置恢复、六个出口往返和上车。检查 entry、atrium、hall、mezzanine、transfer，另核对 A、C 两组无障碍电梯的地面出入口、门扇、轿厢和地图标注（liftCourt、liftStreet、liftMap、liftCab、liftExit）。标识改动后运行 `.cache/env/bin/python Tools/halltype.py`，再运行 `.cache/env/bin/python Tools/font.py`。
 - 本地同游用 `--checks local`，东广场用 `--checks tide`，四人分屏性能用 `--checks parkbench`。性能测试要求无其他同名播放器。修改中文、道路名称时先按下文生成字体和字图。
 - L4 发布前运行 `.cache/env/bin/python Tools/unity_dev.py release --edition park60`，按当前发行说明替换 park60。先确认 Tools/package.sh 支持该版本、本机有 Windows 构建模块和版本说明。流程逐项检查驾驶、步行、同游和场景，复用本轮包进行 1440p 与 1080p 验证，再构建 Windows、打包并校验归档。核对本轮截图、复现用例和实际设备表现。Windows 构建不代表 Windows 实机通过。此命令只在本地打包。
 - 每次运行打印 `Reports/automation/<批次>/result.json`。成功、失败、未运行、输入已过期分别标为 passed、failed、not_run、stale。失败时先看对应步骤的日志，修复后重跑。独立包位于 `Builds/automation/<批次>/`。仅使用同批次的证据。日志、截图、包和私人素材留在本地，不上传。需要释放空间时可在没有构建任务时清理已确认不用的批次。
@@ -438,3 +439,23 @@ shasum -a 256 -c "$DRIVE_REPORT_ROOT/SHA256SUMS"
 ```
 
 `-parkprobe` 可选，在全部计时段结束后截取设施、低档及高一档的画面。反复测量时可省略。首次入场单独计时，汇总游玩帧率使用总帧数除以各段时长之和。详见[性能复测](Reports/park60/QA.md)。
+
+### 锦城广场的海景与道路回归
+
+在仓库根目录运行 `.cache/env/bin/python Tools/unity_dev.py release --open --edition tide`。每次以新生成的 Reports/automation 批次为准。先检查 result.json 的状态，再查看 tide-validation.log、routes/player.log、handling/player.log 和 trips/player.log。观察 opening.png 和 game.png，另用普通启动检查实际按键。Windows 运行需在目标机器上另测。
+
+东广场回放在同一机位拍摄晨海和两秒后的画面，对比长屏内部的像素，排除天空与行人。还需检查近景的提示、门廊、夜间亮度、车道碰撞和步行返回。只跑此区域时可用 `.cache/env/bin/python Tools/unity_dev.py verify --open --checks tide garden`。本地横向对照页在 Reports/tide/Compare.html，左侧使用改造前保留的同机位截图，右侧使用本次 garden 结果。
+
+### 交子之环西南广场与刮擦音效
+
+在仓库根目录运行 `.cache/env/bin/python Tools/unity_dev.py verify --open --checks halo ginkgo handling driveplus roam local tide`。在新批次的 halo 目录核对 pavilion、eveningbar、quarter、coffeemap、window、pour 和 twocups。回放从金融城车位沿人行道走到窗口，覆盖双人跟随、碰撞边界、松键、少倒、溢出、退出、计分和返回车位。另用普通启动检查 H 快速出发、E 下车、I 引导和调饮手感。
+
+检查 driveplus/player.log 的 quiet-replay、quiet-contact 和 scrape 系列，再核对 halo/player.log 的 shop scrape。静音回放只验证播放状态，试听要用普通启动。车身擦过墙面时应短响一次，沿墙连续滑动、停车、下车和切到后台均不应留下循环声。离开后再擦碰应能重新听见。单独检查真实音量和是否有其他窗口同时播放。
+
+单独测近景时，等其他游戏进程退出，用本批次的开发版可执行文件附加 `-screen-fullscreen 0 -screen-width 2560 -screen-height 1440 -logFile <新目录>/player.log -halo <新目录> -ringprobe`，先创建空目录并使用绝对路径。查看两条 RINGPERF 和 HALO COMPLETE。该项是预热后按脚本推进的步行和调饮回放，常规车流暂停。行驶加载另用 `DRIVE_BUILD_ROOT="$PWD/Builds/automation/<批次>" bash Tools/endurance.sh 120 <新报告名>` 单独测量。
+
+### 交子之环旋梯与光纹回归
+
+用 `.cache/env/bin/python Tools/unity_dev.py verify --open --checks halo ginkgo handling driveplus roam local tide`。核对新批次 halo/player.log 的 spiral down、spiral up、spiral rail、spiral resume 和 clear-underpass。下楼测试沿每一级踏步行走，上楼测试从下层出口跟随实际 LeafDistance 返回的方向，不能替换为直接设坐标。另看 coilmap、spiral、spiralwalk、coilnight 的入口、护栏、同行者和桥下净空。
+
+夜间在同一机位和同一游戏时间采集 silk 与 silkvisit，再推进两秒采集 silkflow。回读桥面材质的相同像素区，分别比较访客和时间变量，避免由人物或远景本身造成假阳性。检查 silklow、silk release 和 silk rebuild。用上述 -ringprobe 命令追加 RINGPERF glow，观察 720 个实际渲染帧的平均值和长帧，另核对 lit walk。回放暂停常规车流并手动推进步行，单独评估驾驶时的动态加载。
